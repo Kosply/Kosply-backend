@@ -1,33 +1,39 @@
-"""Policy constants: identity, scope, rejection texts, injection patterns.
-
-Scope is enforced two ways: deterministic pre-filters in `guard.py` catch
-prompt-injection shapes before any LLM call, while `SYSTEM_PROMPT` makes the
-model itself refuse off-topic messages by explaining what Kosply is.
-
-The prompt text lives in `system_prompt.md` (same folder) so it can be
-edited without touching Python; it is loaded once at import. It is written in
-English because it is read by the model, not by the user.
-
-The canned replies below are the opposite case: they are shown to the user
-verbatim, before any model call, so they cannot follow "reply in the user's
-language" -- there is no model involved yet. They are bilingual so an
-English-speaking user still understands a refusal. Indonesian leads because it
-is the primary audience.
+"""
+@title Scope policy rules
+@notice Policy constants: identity, scope, rejection texts, injection patterns.
+@dev Scope is enforced two ways: deterministic pre-filters in `guard.py` catch
+@dev prompt-injection shapes before any LLM call, while `SYSTEM_PROMPT` makes
+@dev the model itself refuse off-topic messages by explaining what Kosply is.
+@dev The prompt text lives in `system_prompt.md` (same folder) so it can be
+@dev edited without touching Python; it is loaded once at import. It is written
+@dev in English because it is read by the model, not by the user.
+@dev The canned replies below are the opposite case: they are shown to the user
+@dev verbatim, before any model call, so they cannot follow "reply in the
+@dev user's language" -- there is no model involved yet. They are bilingual so
+@dev an English-speaking user still understands a refusal. Indonesian leads
+@dev because it is the primary audience.
 """
 
 import re
 from pathlib import Path
 
+# @notice Longest user message, in characters, that may reach the model.
+# @dev `TOO_LONG_MESSAGE` quotes this number; change both together.
 MAX_MESSAGE_LEN = 2000
 
 
 def _load_system_prompt() -> str:
-    """Read the scope prompt from the sibling markdown file."""
+    """
+    @notice Reads the scope prompt from the sibling markdown file.
+    @return The file's text, stripped.
+    """
     return (Path(__file__).parent / "system_prompt.md").read_text(encoding="utf-8").strip()
 
 
+# @notice The Kosply scope prompt, loaded once at import.
 SYSTEM_PROMPT = _load_system_prompt()
 
+# @notice Canned reply for an injection-shaped (or unknown-reason) rejection.
 REJECTION_MESSAGE = (
     "Maaf, itu di luar topik Kosply jadi saya tolak ya. Kosply adalah "
     "marketplace barang second-hand khusus mahasiswa: jual-beli barang bekas, "
@@ -39,17 +45,20 @@ REJECTION_MESSAGE = (
     "something, or verifying?"
 )
 
+# @notice Canned reply for a message over `MAX_MESSAGE_LEN`.
 TOO_LONG_MESSAGE = (
     "Pesan terlalu panjang (maks 2000 karakter), coba persingkat ya. / "
     "Message too long (max 2000 characters), please shorten it."
 )
 
+# @notice Canned reply for a blank message.
 EMPTY_MESSAGE = (
     "Pesan kosong, tulis dulu yang mau ditanyain seputar Kosply. / "
     "Empty message, tell me what you want to know about Kosply."
 )
 
-# Prompt-injection shapes (matched case-insensitively against lowered input).
+# @notice Prompt-injection shapes; any match rejects the message.
+# @dev Matched against the lowered input, so the patterns are lower-case.
 INJECTION_PATTERNS = [
     re.compile(r"ignore\s+(all\s+)?(previous|prior|above|your)\s+instructions?"),
     re.compile(r"disregard\s+(all\s+)?(your|these|the)\s+(instructions?|rules?)"),

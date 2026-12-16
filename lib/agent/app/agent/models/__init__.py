@@ -1,4 +1,7 @@
-"""Model registry: provider metadata without hardcoding."""
+"""
+@title Model registry package
+@notice Provider metadata (context window) without hardcoding.
+"""
 
 from .registry import (
     FALLBACK_TOTAL,

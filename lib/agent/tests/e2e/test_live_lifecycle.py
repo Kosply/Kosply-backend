@@ -1,16 +1,14 @@
-"""Live lifecycle test with a REAL model (no fakes).
-
-Covers the whole loop on one thread: message -> tool answer -> interrupt ->
-resume(approve) -> fresh instance -> follow-up from persisted memory.
-
-Opt-in only (costs real model calls + needs live infra):
-
-    E2E_LIVE_AI=1 KOSPLY_SERVER_URL=http://localhost:3100 \\
-      .venv/bin/python -m pytest tests/e2e/test_live_lifecycle.py -v
-
-Requires: server booted with DATABASE_URL (+ seeded dev-product-1),
-agent DATABASE_URL for the MySQL checkpointer, and model credentials
-(OPENAI_API_KEY / base URL in lib/agent/.env).
+"""
+@title Live lifecycle tests
+@notice Live lifecycle test with a REAL model (no fakes).
+@dev Covers the whole loop on one thread: message -> tool answer -> interrupt
+@dev -> resume(approve) -> fresh instance -> follow-up from persisted memory.
+@dev Opt-in only (costs real model calls + needs live infra):
+@dev     E2E_LIVE_AI=1 KOSPLY_SERVER_URL=http://localhost:3100 \\
+@dev       .venv/bin/python -m pytest tests/e2e/test_live_lifecycle.py -v
+@dev Requires: server booted with DATABASE_URL (+ seeded dev-product-1),
+@dev agent DATABASE_URL for the MySQL checkpointer, and model credentials
+@dev (OPENAI_API_KEY / base URL in lib/agent/.env).
 """
 
 import asyncio
@@ -28,43 +26,59 @@ from app.api.shared import _wait_for_resolution
 from app.core.config import settings
 from tests.base_test import BaseAgentTest
 
+# @notice Hard ceiling, in seconds, on one live graph turn or wait result.
 CALL_TIMEOUT_S = 180.0
+# @notice The 25-minute approval-wait budget, in seconds.
 WAIT_BUDGET_S = 1500.0
 
 
 class LiveTestCase(BaseAgentTest):
-    """Live base that reuses ONE event loop for the whole class.
-
-    The provider SDK keeps its HTTP transport bound to the loop that made the
-    first call, so `IsolatedAsyncioTestCase`'s per-test loop would hand the
-    second live test a dead loop ("Event loop is closed"). Production runs a
-    single long-lived loop, so a class-scoped `asyncio.Runner` mirrors reality.
-    Live bodies are coroutines; the test methods are thin `run()` wrappers.
+    """
+    @notice Live base that reuses ONE event loop for the whole class.
+    @dev The provider SDK keeps its HTTP transport bound to the loop that made
+    @dev the first call, so `IsolatedAsyncioTestCase`'s per-test loop would hand
+    @dev the second live test a dead loop ("Event loop is closed"). Production
+    @dev runs a single long-lived loop, so a class-scoped `asyncio.Runner`
+    @dev mirrors reality. Live bodies are coroutines; the test methods are thin
+    @dev `run()` wrappers.
     """
 
+    # @dev The class-wide loop: opened in setUpClass, closed in tearDownClass.
     _runner = None
 
     @classmethod
     def setUpClass(cls):
+        """@notice Open the class-wide `asyncio.Runner`."""
         super().setUpClass()
         cls._runner = asyncio.Runner()
 
     @classmethod
     def tearDownClass(cls):
+        """@notice Close the class-wide runner, if one was opened."""
         if cls._runner is not None:
             cls._runner.close()
             cls._runner = None
         super().tearDownClass()
 
     def run_async(self, coro):
-        """Run one coroutine on the class-wide loop."""
+        """
+        @notice Run one coroutine on the class-wide loop.
+        @param coro The live test body.
+        @return Whatever the coroutine returns.
+        """
         return self._runner.run(coro)
 
 
 class LiveLifecycleTest(LiveTestCase):
-    """Full lifecycle against live server + live model + MySQL memory."""
+    """@notice Full lifecycle against live server + live model + MySQL memory."""
 
     def _require_live(self):
+        """
+        @notice Skip unless opted in; fail when the live infra is missing.
+        @dev Skips without `E2E_LIVE_AI=1`. Once opted in, an unreachable
+        @dev `/api/health` or an empty `DATABASE_URL` is a failure, not a skip.
+        @return True when the live run may proceed.
+        """
         if os.getenv("E2E_LIVE_AI") != "1":
             self.skipTest("set E2E_LIVE_AI=1 (needs live server, DB, model)")
         try:
@@ -77,7 +91,11 @@ class LiveLifecycleTest(LiveTestCase):
         return True
 
     def _register_temp_user(self):
-        """Create a throwaway user through the real register endpoint."""
+        """
+        @notice Create a throwaway user through the real register endpoint.
+        @return The `user` object of the 201 response.
+        @throws AssertionError When registration does not answer 201.
+        """
         tag = f"lc{int(time.time() * 1000)}"
         res = httpx.post(
             f"{settings.kosply_server_url}/api/auth/register",
@@ -89,7 +107,11 @@ class LiveLifecycleTest(LiveTestCase):
         return res.json()["user"]
 
     def _cleanup_user(self, email):
-        """Delete the temp user (cascades conversations, messages, resets)."""
+        """
+        @notice Delete the temp user (cascades conversations, messages, resets).
+        @dev Deletes straight from MySQL through the agent's `DATABASE_URL`.
+        @param email The temp user's email.
+        """
         import pymysql
 
         from app.core.config import mysql_conn_kwargs
@@ -107,17 +129,35 @@ class LiveLifecycleTest(LiveTestCase):
             conn.close()
 
     async def _invoke(self, graph, payload, thread):
-        """One graph turn with a hard ceiling (hung models fail, never hang)."""
+        """
+        @notice One graph turn with a hard ceiling (hung models fail, never hang).
+        @param graph The compiled graph.
+        @param payload Turn input, or a resume `Command`.
+        @param thread Thread id.
+        @return The graph's result for this turn.
+        @throws TimeoutError After `CALL_TIMEOUT_S` seconds.
+        """
         return await asyncio.wait_for(
             graph.ainvoke(payload, {"configurable": {"thread_id": thread}}),
             timeout=CALL_TIMEOUT_S,
         )
 
     def test_full_lifecycle(self):
-        """message -> tool -> interrupt -> approve -> fresh instance remembers."""
+        """
+        @notice message -> tool -> interrupt -> approve -> fresh instance
+        @notice remembers.
+        """
         self.run_async(self._full_lifecycle())
 
     async def _full_lifecycle(self):
+        """
+        @notice Live body of `test_full_lifecycle`.
+        @dev Four phases on one thread: a catalog turn (must call
+        @dev `search_catalog`), a sensitive turn (must pause on
+        @dev `request_seller_contact`), approve (must complete), then a fresh
+        @dev saver + graph that must still answer from persisted memory.
+        @dev The temp user is deleted even when a phase fails.
+        """
         self._require_live()
 
         thread = f"e2e-ai-{int(time.time())}"
@@ -187,15 +227,20 @@ class LiveLifecycleTest(LiveTestCase):
             await close2(None, None, None)
 
     def test_approval_wait_resolves_early(self):
-        """25-minute budget: an answer at ~2s resolves with leftovers left.
-
-        Mirrors the phone flow: request -> `409 needs_approval` -> open
-        `GET /ai/wait/{id}` (app in background) -> user taps approve ->
-        wait returns `resolved` with most of the budget untouched.
+        """
+        @notice 25-minute budget: an answer at ~2s resolves with leftovers left.
+        @dev Mirrors the phone flow: request -> `409 needs_approval` -> open
+        @dev `GET /ai/wait/{id}` (app in background) -> user taps approve ->
+        @dev wait returns `resolved` with most of the budget untouched.
         """
         self.run_async(self._approval_wait_resolves_early())
 
     async def _approval_wait_resolves_early(self):
+        """
+        @notice Live body of `test_approval_wait_resolves_early`.
+        @dev Pauses on a sensitive tool, starts `_wait_for_resolution`, approves
+        @dev 2 s later, then expects more than 1400 s of the budget left.
+        """
         self._require_live()
 
         thread = f"e2e-wait-{int(time.time())}"

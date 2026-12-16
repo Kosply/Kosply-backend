@@ -1,4 +1,8 @@
-"""Photo listing mode: one product card from several side photos."""
+"""
+@title Photo listing package
+@notice Photo listing mode: one product card from several side photos.
+@dev `card.py` assembles the card; `photos.py` inlines own uploads as bytes.
+"""
 
 from .card import (
     CATEGORY_MAX,

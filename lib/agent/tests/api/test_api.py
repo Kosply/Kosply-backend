@@ -1,4 +1,10 @@
-"""API tests via httpx ASGI transport (no TestClient portal, no real AI)."""
+"""
+@title Agent HTTP API tests
+@notice Health, the chat approval flow, the SSE stream, history and readiness
+@notice through the shipped FastAPI app.
+@dev Requests go through httpx's ASGI transport (no TestClient portal) and the
+@dev graph is the stateful fake, so no real AI is called.
+"""
 
 from httpx import ASGITransport, AsyncClient
 
@@ -9,14 +15,14 @@ from tests.base_test import BaseAgentTest, canned_answer, canned_tool_call
 
 
 class ApiTest(BaseAgentTest):
-    """HTTP layer: health, chat approval flow, SSE stream, history."""
+    """@notice HTTP layer: health, chat approval flow, SSE stream, history."""
 
     def _transport(self):
-        """ASGI transport against the real app (no TestClient portal)."""
+        """@notice ASGI transport against the real app (no TestClient portal)."""
         return ASGITransport(app=app)
 
     async def test_health(self):
-        """Liveness probe returns the service name."""
+        """@notice Liveness probe returns the service name."""
         async with AsyncClient(
             transport=self._transport(), base_url="http://test",
             headers=agent_headers(),
@@ -26,7 +32,10 @@ class ApiTest(BaseAgentTest):
         self.assertEqual(res.json()["service"], "kosply-agent")
 
     async def test_chat_approval_then_resume(self):
-        """HTTP approval flow: 409 names the tool, resume completes the turn."""
+        """
+        @notice HTTP approval flow: 409 names the tool, resume completes the
+        @notice turn.
+        """
         self.mount_fake(
             [
                 canned_tool_call(
@@ -55,7 +64,7 @@ class ApiTest(BaseAgentTest):
         self.assertEqual(res.json()["answer"], "contact sent")
 
     async def test_chat_stream(self):
-        """SSE stream ends with a done event."""
+        """@notice SSE stream ends with a done event."""
         self.reset_sse()
         self.mount_fake([canned_answer("halo juga")])
         async with AsyncClient(
@@ -72,7 +81,7 @@ class ApiTest(BaseAgentTest):
         self.assertIn("done", body.decode())
 
     async def test_history(self):
-        """History lists both sides of the finished turn."""
+        """@notice History lists both sides of the finished turn."""
         self.mount_fake([canned_answer("hai")])
         async with AsyncClient(
             transport=self._transport(), base_url="http://test",
@@ -89,7 +98,10 @@ class ApiTest(BaseAgentTest):
         self.assertIn("ai", roles)
 
     async def test_readyz_degraded_without_database(self):
-        """Readiness reports degraded (not down) on the memory checkpointer."""
+        """
+        @notice Readiness reports degraded (not down) on the memory
+        @notice checkpointer.
+        """
         self.mount_fake([canned_answer("hai")])
         async with AsyncClient(
             transport=self._transport(), base_url="http://test",

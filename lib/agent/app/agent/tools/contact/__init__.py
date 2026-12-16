@@ -1,4 +1,7 @@
-"""Contact tools package: approval-gated seller outreach."""
+"""
+@title Contact tools package
+@notice Approval-gated seller outreach.
+"""
 
 from .contact import request_seller_contact
 

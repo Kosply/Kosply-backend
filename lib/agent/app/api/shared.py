@@ -1,4 +1,10 @@
-"""Shared route helpers: thread config, answer extraction, callbacks, interrupts."""
+"""
+@title Shared route helpers
+@notice Thread ownership, thread config, answer extraction, UI callbacks,
+@notice approval interrupts and the approval wait.
+@dev Used by the chat and history routes; the `_`-prefixed helpers are shared
+@dev across route modules despite the prefix.
+"""
 
 import asyncio
 import json
@@ -10,40 +16,52 @@ from app.core.errors.errors import AgentError
 
 
 class OwnershipCheckUnavailable(AgentError):
-    """The ownership check could not run (pool exhausted, DB down) - HTTP 503."""
+    """
+    @notice The ownership check could not run (pool exhausted, DB down): HTTP 503.
+    @dev The check fails closed instead of being skipped; see
+    @dev `assert_thread_ownership`.
+    """
 
     status_code = 503
 
     def __init__(self) -> None:
-        """Fixed message: never discloses infrastructure detail."""
+        """@notice Fixed message: never discloses infrastructure detail."""
         super().__init__("conversation ownership could not be verified")
 
 
 class ConversationNotOwned(AgentError):
-    """The conversation exists but belongs to a different user (HTTP 404).
-
-    Reported as 404 rather than 403 so the response does not confirm that the
-    id exists.
+    """
+    @notice The conversation exists but belongs to a different user (HTTP 404).
+    @dev Reported as 404 rather than 403 so the response does not confirm that
+    @dev the id exists.
     """
 
     status_code = 404
 
     def __init__(self) -> None:
-        """Fixed message: never discloses the real owner."""
+        """@notice Fixed message: never discloses the real owner."""
         super().__init__("conversation not found")
 
 
 async def assert_thread_ownership(app, conversation_id: str, user_id: str) -> None:
-    """Refuse to touch a thread owned by somebody else.
-
-    ``thread_id`` is the request body's ``conversation_id`` and was used with no
-    ownership check at all, so any caller could read another user's transcript,
-    inject turns into their thread, and — worst — satisfy the human-approval
-    interrupt on their behalf via ``/ai/chat/resume``. The interrupt *is* the
-    consent gate, so that last one is a full account-takeover primitive.
-
-    An unknown id is allowed: the turn creates it for this user. A known id
-    owned by someone else is refused.
+    """
+    @notice Refuse to touch a thread owned by somebody else.
+    @dev `thread_id` is the request body's `conversation_id` and was used with
+    @dev no ownership check at all, so any caller could read another user's
+    @dev transcript, inject turns into their thread, and — worst — satisfy the
+    @dev human-approval interrupt on their behalf via `/ai/chat/resume`. The
+    @dev interrupt *is* the consent gate, so that last one is a full
+    @dev account-takeover primitive.
+    @dev An unknown id is allowed: the turn creates it for this user. A known id
+    @dev owned by someone else is refused.
+    @dev Skipped when either id is empty, or when there is no ownership pool
+    @dev (`app.state.db` is None); the server then stays the only authority.
+    @param app The FastAPI app; `app.state.db` is the aiomysql pool.
+    @param conversation_id Thread to check (`ai_conversations.id`).
+    @param user_id The caller the server vouches for.
+    @throws ConversationNotOwned When another user owns the thread (404).
+    @throws OwnershipCheckUnavailable When the lookup itself fails (503, fail
+      closed).
     """
     if not conversation_id or not user_id:
         return
@@ -77,11 +95,17 @@ async def assert_thread_ownership(app, conversation_id: str, user_id: str) -> No
 
 
 def _thread(conversation_id: str, *, recursion_limit: int | None = None) -> dict:
-    """LangGraph config: thread_id is the resume key (== ai_conversations.id).
-
-    `recursion_limit` bounds the ReAct loop. Without it the graph relied on
-    LangGraph's implicit default, and exceeding it raised GraphRecursionError,
-    which the route's catch-all turned into a 500 carrying the raw message.
+    """
+    @notice LangGraph config for one thread.
+    @dev `thread_id` is the resume key (== ai_conversations.id).
+    @dev `recursion_limit` bounds the ReAct loop. Without it the graph relied on
+    @dev LangGraph's implicit default, and exceeding it raised
+    @dev GraphRecursionError, which the route's catch-all turned into a 500
+    @dev carrying the raw message.
+    @param conversation_id Thread id.
+    @param recursion_limit Loop bound; None or 0 keeps LangGraph's default.
+    @return `{"configurable": {"thread_id": ...}}`, plus `recursion_limit` when
+      given.
     """
     config: dict = {"configurable": {"thread_id": conversation_id}}
     if recursion_limit:
@@ -90,7 +114,12 @@ def _thread(conversation_id: str, *, recursion_limit: int | None = None) -> dict
 
 
 def visible_text(content: Any) -> str:
-    """Text a student can read. Tool-call blocks are not part of the reply."""
+    """
+    @notice Text a student can read. Tool-call blocks are not part of the reply.
+    @param content Message content: a string, or a list of strings and blocks.
+    @return The string parts and `text` / `output_text` blocks joined; "" for
+      any other content.
+    """
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -105,7 +134,13 @@ def visible_text(content: Any) -> str:
 
 
 def _final_answer(result: dict) -> str:
-    """Extract the last assistant text from an invoke result."""
+    """
+    @notice Extract the last assistant text from an invoke result.
+    @dev AI messages without visible text (a pure tool-call message) are
+    @dev skipped.
+    @param result Final state of a graph run.
+    @return The text, or "" when no AI message has any.
+    """
     for msg in reversed(result.get("messages", [])):
         if getattr(msg, "type", "") != "ai":
             continue
@@ -116,11 +151,15 @@ def _final_answer(result: dict) -> str:
 
 
 def _extract_callbacks(result: dict) -> list:
-    """Collect screen actions Flutter should run after this turn.
-
-    `perform_callback` is the model's own request. Catalog and detail tools
-    also open the product they picked, so a search moves the screen without
-    a second tool call.
+    """
+    @notice Collect screen actions Flutter should run after this turn.
+    @dev `perform_callback` is the model's own request. Catalog and detail
+    @dev tools also open the product they picked, so a search moves the screen
+    @dev without a second tool call (`TurnNavigation`).
+    @dev `perform_callback` payloads come first, in message order, then the
+    @dev navigation move. A repeat of the same name and args is dropped.
+    @param result Final state of a graph run.
+    @return `{"callback", "args"}` dicts.
     """
     from app.agent.navigation import TurnNavigation
 
@@ -129,6 +168,11 @@ def _extract_callbacks(result: dict) -> list:
     nav = TurnNavigation()
 
     def add(name: str, args: dict) -> None:
+        """
+        @notice Queue one callback unless it is unnamed or already queued.
+        @param name Callback name.
+        @param args Callback arguments.
+        """
         key = (name, json.dumps(args, sort_keys=True, default=str))
         if not name or key in seen:
             return
@@ -157,14 +201,24 @@ def _extract_callbacks(result: dict) -> list:
 
 
 def _raise_if_interrupted(result: dict) -> None:
-    """Convert a paused graph into HTTP 409 for the approval UI."""
+    """
+    @notice Convert a paused graph into HTTP 409 for the approval UI.
+    @param result Final state of a graph run.
+    @throws ApprovalRequired When the run stopped at an interrupt; it carries
+      the interrupt values.
+    """
     if isinstance(result, dict) and result.get("__interrupt__"):
         payload = [getattr(i, "value", None) for i in result["__interrupt__"]]
         raise ApprovalRequired(payload)
 
 
 def _pending_interrupts(snapshot) -> list:
-    """Pending approval payloads from a state snapshot (values + tasks)."""
+    """
+    @notice Pending approval payloads from a state snapshot (values + tasks).
+    @dev Reads both `values["__interrupt__"]` and each task's `interrupts`.
+    @param snapshot Result of `graph.aget_state`.
+    @return Interrupt values; empty when nothing is pending.
+    """
     found = []
     values = getattr(snapshot, "values", None) or {}
     if isinstance(values, dict):
@@ -177,11 +231,20 @@ def _pending_interrupts(snapshot) -> list:
 
 
 async def _wait_for_resolution(graph, conversation_id: str, timeout_s: float) -> dict:
-    """Block until the pending approval resolves or the timeout elapses.
-
-    Event-based: returns the moment the interrupt clears (no fixed waiting).
-    After clearance, keeps polling briefly for the follow-up AI answer so the
-    response carries both. Always reports `remainingS` for chaining leftovers.
+    """
+    @notice Block until the pending approval resolves or the timeout elapses.
+    @dev Polls the thread state once a second and returns as soon as the
+    @dev interrupt clears; there is no fixed wait. The budget is clamped to
+    @dev 1..1500 seconds and `remainingS` reports what is left of it, for
+    @dev chaining waits.
+    @dev Once the interrupt clears it returns the newest AI text in the thread.
+    @dev If the resumed run has not answered yet, that can be an earlier turn's
+    @dev answer; it keeps polling only while the thread has no AI text at all.
+    @param graph The compiled graph.
+    @param conversation_id Thread whose approval is awaited.
+    @param timeout_s Requested budget in seconds.
+    @return `{"status", "answer", "remainingS"}` with status `noop` (nothing
+      pending), `resolved` or `timeout`.
     """
     config = _thread(conversation_id)
     cap = min(max(timeout_s, 1.0), 1500.0)

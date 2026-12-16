@@ -1,7 +1,9 @@
-"""Shared chat-turn shaping for the JSON route and the SSE route.
-
-Photos travel beside the text message. The 4000-character message cap
-applies to the caption only.
+"""
+@title Chat-turn shaping
+@notice Turn logic shared by the JSON route and the SSE route: precheck,
+@notice graph branch, graph input and the card in the response.
+@dev Photos travel beside the text message. The 4000-character message cap
+@dev applies to the caption only.
 """
 
 from langchain_core.messages import HumanMessage
@@ -12,10 +14,12 @@ from app.api.chat.schemas import ChatRequest
 
 
 def precheck(req: ChatRequest):
-    """Return a rejection verdict, or None when the turn may run.
-
-    A photo turn and a price/stock turn may omit the caption. A chatbot
-    turn still needs text, and a caption is still screened for injection.
+    """
+    @notice Return a rejection verdict, or None when the turn may run.
+    @dev A photo turn and a price/stock turn may omit the caption. A chatbot
+    @dev turn still needs text, and a caption is still screened for injection.
+    @param req The validated turn.
+    @return The failing `Verdict` from `check_user_message`, or None.
     """
     text = req.message or ""
     completing = req.price is not None and req.stock is not None
@@ -28,11 +32,14 @@ def precheck(req: ChatRequest):
 
 
 def listing_mode_of(req: ChatRequest) -> str:
-    """Select the graph branch for this turn.
-
-    A listing-card turn still wins when photos arrive without `see_photos`.
-    `see_photos` keeps the chatbot and only attaches the pictures, so a seller
-    can ask the assistant to look at the item and talk.
+    """
+    @notice Select the graph branch for this turn.
+    @dev A listing-card turn still wins when photos arrive without
+    @dev `see_photos`. `see_photos` keeps the chatbot and only attaches the
+    @dev pictures, so a seller can ask the assistant to look at the item and
+    @dev talk.
+    @param req The validated turn.
+    @return "photos", "price" (price and stock both sent) or "chat".
     """
     if req.image_urls and not req.see_photos:
         return "photos"
@@ -42,7 +49,16 @@ def listing_mode_of(req: ChatRequest) -> str:
 
 
 def graph_input(req: ChatRequest) -> dict:
-    """State delta for one invoke. Mode is always set, so a prior turn cannot stick."""
+    """
+    @notice State delta for one invoke.
+    @dev Mode is always set, so a prior turn's mode cannot stick on the thread.
+    @dev `messages` is appended to the stored history (add_messages reducer).
+    @dev The pictures ride on the human message on a photo turn and on a
+    @dev `see_photos` chat turn; state `image_urls` is filled on a photo turn
+    @dev only. A price/stock turn with no text sends "Harga dan stok.".
+    @param req The validated turn.
+    @return Partial `AgentState` for `graph.ainvoke` / `graph.astream`.
+    """
     mode = listing_mode_of(req)
     text = (req.message or "").strip()
     # Chat vision stays on the agent node. The listing node is the only reader
@@ -66,9 +82,12 @@ def graph_input(req: ChatRequest) -> dict:
 
 
 def listing_from_result(mode: str, result: dict) -> dict | None:
-    """Return the card only for the turn that produced it.
-
-    A later chatbot turn on the same thread must not echo the stored card.
+    """
+    @notice Return the card only for the turn that produced it.
+    @dev A later chatbot turn on the same thread must not echo the stored card.
+    @param mode This turn's `listing_mode_of`.
+    @param result Final state of the graph run.
+    @return The card (it must have a `title`), or None.
     """
     if mode not in ("photos", "price"):
         return None

@@ -1,4 +1,7 @@
-"""UI tool tests: screen reading + safe/unknown callbacks through the graph."""
+"""
+@title UI tool tests
+@notice Screen reading + safe/unknown callbacks through the graph.
+"""
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langchain_core.messages import HumanMessage
@@ -6,19 +9,26 @@ from langchain_core.messages import HumanMessage
 from app.agent.graph import build_graph
 from tests.base_test import BaseAgentTest, StatefulFakeChatModel, canned_answer, canned_tool_call
 
+# @notice Screen snapshot attached to the turn as `ui_state`.
 SNAPSHOT = {"screen": "catalog", "selected": "p1", "filters": {"q": "kipas"}}
 
 
 def _call(name, args, call_id="c-ui"):
-    """Fake assistant turn calling one UI tool."""
+    """
+    @notice Fake assistant turn calling one UI tool.
+    @param name UI tool name.
+    @param args Tool arguments.
+    @param call_id Tool-call id.
+    @return The canned tool-call message.
+    """
     return canned_tool_call(name, args, call_id)
 
 
 class ReadScreenTest(BaseAgentTest):
-    """read_ui_state answers from the snapshot attached to the turn."""
+    """@notice read_ui_state answers from the snapshot attached to the turn."""
 
     async def test_reads_snapshot(self):
-        """Tool output carries the screen the model was shown."""
+        """@notice Tool output carries the screen the model was shown."""
         fake = StatefulFakeChatModel(
             responses=[_call("read_ui_state", {"query": ""}), canned_answer("itu katalog")]
         )
@@ -32,7 +42,7 @@ class ReadScreenTest(BaseAgentTest):
         self.assertTrue(any("catalog" in str(t) for t in tools))
 
     async def test_empty_snapshot_reported(self):
-        """No snapshot attached yields the honest fallback text."""
+        """@notice No snapshot attached yields the honest fallback text."""
         fake = StatefulFakeChatModel(
             responses=[_call("read_ui_state", {"query": ""}), canned_answer("ok")]
         )
@@ -46,10 +56,13 @@ class ReadScreenTest(BaseAgentTest):
 
 
 class CallbackToolTest(BaseAgentTest):
-    """perform_callback runs safe actions immediately, refuses the rest."""
+    """@notice perform_callback runs safe actions immediately, refuses the rest."""
 
     async def test_safe_callback_runs_without_approval(self):
-        """open_product executes inline (no interrupt) and returns the payload."""
+        """
+        @notice open_product executes inline (no interrupt) and returns the
+        @notice payload.
+        """
         fake = StatefulFakeChatModel(
             responses=[
                 _call("perform_callback",
@@ -67,7 +80,10 @@ class CallbackToolTest(BaseAgentTest):
         self.assertTrue(any("open_product" in str(t) for t in tools))
 
     async def test_unknown_callback_refused(self):
-        """Risky/unknown callbacks never run; the model is told to ask instead."""
+        """
+        @notice Risky/unknown callbacks never run; the model is told to ask
+        @notice instead.
+        """
         fake = StatefulFakeChatModel(
             responses=[_call("perform_callback", {"callback": "buy_now"}),
                        canned_answer("ok")]

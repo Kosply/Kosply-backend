@@ -1,8 +1,11 @@
-"""Screen moves derived from tool results.
-
-The model searches and drafts. Flutter navigation is not left to a second
-tool call: a catalog pick opens that product, and a message draft opens the
-chat before the student is asked to approve the send.
+"""
+@title Turn navigation
+@notice Screen moves derived from tool results.
+@dev The model searches and drafts. Flutter navigation is not left to a second
+@dev tool call: a catalog pick opens that product, and a message draft opens
+@dev the chat before the student is asked to approve the send.
+@dev Used by the API layer for both the JSON and the SSE turn, so both emit the
+@dev same `callbacks[]`.
 """
 
 import ast
@@ -10,7 +13,14 @@ import json
 
 
 def _payload(content) -> dict:
-    """Read a tool result that may be JSON or a Python dict string."""
+    """
+    @notice Reads a tool result that may be JSON or a Python dict string.
+    @dev The catalog tools return `str(dict)` (a Python repr, single quotes), so
+    @dev `json.loads` alone would miss them; `ast.literal_eval` parses literals
+    @dev only and never runs code.
+    @param content ToolMessage content: a dict, a JSON string, or a repr string.
+    @return The parsed dict, or {} for anything else.
+    """
     if isinstance(content, dict):
         return content
     if not isinstance(content, str):
@@ -29,7 +39,14 @@ def _payload(content) -> dict:
 
 
 def _cheapest_id(payload: dict) -> str:
-    """Id of the lowest-priced listing in a search payload."""
+    """
+    @notice Id of the lowest-priced listing in a search payload.
+    @dev The first item with an id is the starting pick even without a price; a
+    @dev priced item then replaces an unpriced pick, and a cheaper one replaces
+    @dev a dearer one. A bool is not treated as a price.
+    @param payload Parsed `search_catalog` result with an `items` list.
+    @return The product id, or "" when no item has one.
+    """
     best_id = ""
     best_price = None
     for item in payload.get("items") or []:
@@ -50,7 +67,12 @@ def _cheapest_id(payload: dict) -> str:
 
 
 def _detail_id(payload: dict) -> str:
-    """Product id from a detail payload."""
+    """
+    @notice Product id from a detail payload.
+    @param payload Parsed `get_product_detail` result: `{"item": {...}}` or the
+      product dict itself.
+    @return The stripped id, or "".
+    """
     item = payload.get("item")
     if not isinstance(item, dict):
         item = payload
@@ -58,15 +80,31 @@ def _detail_id(payload: dict) -> str:
 
 
 class TurnNavigation:
-    """Remembers the product a turn picked, then emits one screen move."""
+    """
+    @notice Remembers the product a turn picked, then emits one screen move.
+    @dev Feed it every tool message of one turn (`note_message` /
+    @dev `note_updates`), then call `callbacks` once.
+    """
 
     def __init__(self) -> None:
+        """
+        @notice Starts a turn with nothing picked.
+        @dev `_picked`: product from `get_product_detail` (the model's choice).
+        @dev `_fallback`: cheapest product of the last `search_catalog`.
+        @dev `_screen`: screen key from a successful `go_to_screen`.
+        """
         self._picked = ""
         self._fallback = ""
         self._screen = ""
 
     def note_message(self, name: str, content) -> None:
-        """Record a tool result. A detail call replaces the search fallback."""
+        """
+        @notice Records one tool result.
+        @dev A detail call outranks the search fallback; a later call of the
+        @dev same tool overwrites the earlier one. Other tools are ignored.
+        @param name Tool name of the ToolMessage.
+        @param content ToolMessage content (see `_payload`).
+        """
         payload = _payload(content)
         if not payload:
             return
@@ -86,7 +124,10 @@ class TurnNavigation:
                 self._screen = screen
 
     def note_updates(self, chunk: dict) -> None:
-        """Record tool messages inside one graph update chunk."""
+        """
+        @notice Records the tool messages inside one graph update chunk.
+        @param chunk One `stream_mode="updates"` chunk: `{node: {"messages": [...]}}`.
+        """
         for update in chunk.values():
             messages = update.get("messages", []) if isinstance(update, dict) else []
             for msg in messages:
@@ -95,10 +136,16 @@ class TurnNavigation:
                 self.note_message(getattr(msg, "name", ""), getattr(msg, "content", ""))
 
     def callbacks(self, pending=None) -> list:
-        """Open the chat when a draft is waiting, otherwise the picked product.
-
-        A message turn lands on the chat, where the preview is approved.
-        A search turn lands on the product. The two are not stacked.
+        """
+        @notice The screen move for this turn: open the chat when a draft is
+        @notice waiting, else the named screen, else the picked product.
+        @dev A message turn lands on the chat, where the preview is approved.
+        @dev A search turn lands on the product. The two are not stacked.
+        @dev Priority: pending `request_seller_contact` / `send_chat_message`
+        @dev (open_chat) > `go_to_screen` (open_screen) > detail pick > cheapest
+        @dev search result (open_product).
+        @param pending The turn's interrupt payloads, each with `pending_tools`.
+        @return De-duplicated `{"callback", "args"}` dicts, possibly empty.
         """
         found = []
         for pause in pending or []:

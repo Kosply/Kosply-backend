@@ -1,7 +1,8 @@
-"""Pytest bootstrap: environment must be set before any app import.
-
-`app.core.config` snapshots the environment at import time, so the internal
-key has to exist before `app.main` is loaded.
+"""
+@title Pytest bootstrap
+@notice Sets the environment before any app import.
+@dev `app.core.config` snapshots the environment at import time, so the
+@dev internal key has to exist before `app.main` is loaded.
 """
 
 import os

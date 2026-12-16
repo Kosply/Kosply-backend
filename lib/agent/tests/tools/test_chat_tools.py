@@ -1,4 +1,7 @@
-"""Nego tool tests: read history + approved send (mocked HTTP)."""
+"""
+@title Nego tool tests
+@notice Read history + approved send (mocked HTTP).
+"""
 
 from unittest import mock
 
@@ -12,28 +15,38 @@ from tests.base_test import BaseAgentTest, StatefulFakeChatModel, canned_answer,
 
 
 class FakeResp:
-    """Minimal httpx response double."""
+    """@notice Minimal httpx response double."""
 
     def __init__(self, payload, status=200):
-        """Store payload and status."""
+        """
+        @notice Store payload and status.
+        @param payload Body `json()` returns.
+        @param status HTTP status; 400 and above make `raise_for_status()` fail.
+        """
         self._payload = payload
         self._status = status
 
     def raise_for_status(self):
-        """Fail on 4xx/5xx like httpx does."""
+        """
+        @notice Fail on 4xx/5xx like httpx does.
+        @throws RuntimeError On a status of 400 or more.
+        """
         if self._status >= 400:
             raise RuntimeError(f"HTTP {self._status}")
 
     def json(self):
-        """Return the canned payload."""
+        """@notice Return the canned payload."""
         return self._payload
 
 
 class NegoToolTest(BaseAgentTest):
-    """read_conversation passes history through; send posts as the state user."""
+    """
+    @notice read_conversation passes history through; send posts as the state
+    @notice user.
+    """
 
     def test_read_returns_history(self):
-        """History payload reaches the model untouched."""
+        """@notice History payload reaches the model untouched."""
         with mock.patch(
             "app.agent.tools.chat.chat.server_get",
             return_value=FakeResp({"status": "ok", "items": [{"text": "nego 100rb?"}]}),
@@ -46,14 +59,14 @@ class NegoToolTest(BaseAgentTest):
         self.assertIn("nego 100rb?", out)
 
     def test_read_refuses_without_a_session_user(self):
-        """No session user must never reach the network."""
+        """@notice No session user must never reach the network."""
         with mock.patch("app.agent.tools.chat.chat.server_get") as call:
             out = read_conversation.invoke({"conversation_id": "c1", "state": {}})
         self.assertIn("No user in session", out)
         call.assert_not_called()
 
     def test_read_failure_is_tool_error(self):
-        """Transport failures surface as ToolError."""
+        """@notice Transport failures surface as ToolError."""
         with mock.patch(
             "app.agent.tools.chat.chat.server_get", side_effect=ConnectionError("down")
         ):
@@ -63,7 +76,12 @@ class NegoToolTest(BaseAgentTest):
                 )
 
     def test_send_guards_empty_and_userless(self):
-        """Empty text and missing users never hit the network."""
+        """
+        @notice Empty text and missing users never hit the network.
+        @dev Only the empty-text case is exercised here; the user-less send is
+        @dev covered in tests/graph/test_approval_identity.py and
+        @dev tests/security/test_outbound_auth.py.
+        """
         with mock.patch(
             "app.agent.tools.chat.chat.server_post",
             side_effect=AssertionError("must not call"),
@@ -75,11 +93,14 @@ class NegoToolTest(BaseAgentTest):
             self.assertIn("Empty message", out)
 
     def test_send_posts_as_state_user(self):
-        """Approved sends POST senderId from graph state (never invented)."""
+        """@notice Approved sends POST senderId from graph state (never invented)."""
         seen = {}
 
         def fake_post(url, **kwargs):
-            """Capture the outgoing payload."""
+            """
+            @notice Capture the outgoing payload.
+            @return An ok response carrying message "m1".
+            """
             seen.update(kwargs.get("json", {}))
             return FakeResp({"status": "ok", "item": {"id": "m1"}})
 
@@ -93,10 +114,10 @@ class NegoToolTest(BaseAgentTest):
 
 
 class NegoApprovalTest(BaseAgentTest):
-    """send_chat_message pauses for approval like any sensitive tool."""
+    """@notice send_chat_message pauses for approval like any sensitive tool."""
 
     async def test_send_needs_approval(self):
-        """Interrupt names the tool; the payload is untouched."""
+        """@notice Interrupt names the tool; the payload is untouched."""
         fake = StatefulFakeChatModel(
             responses=[
                 canned_tool_call("send_chat_message",

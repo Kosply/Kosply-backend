@@ -1,4 +1,8 @@
-"""Photos on a chat turn stay with the assistant instead of the listing card."""
+"""
+@title Chat vision tests
+@notice Photos on a chat turn stay with the assistant instead of the listing
+@notice card.
+"""
 
 import unittest
 
@@ -7,9 +11,14 @@ from app.api.chat.turn import graph_input, listing_mode_of
 
 
 class ChatVisionTest(unittest.TestCase):
-    """`see_photos` attaches pictures without ending the conversation."""
+    """@notice `see_photos` attaches pictures without ending the conversation."""
 
     def _request(self, *, see: bool) -> ChatRequest:
+        """
+        @notice A turn with one uploaded photo and a short message.
+        @param see The `see_photos` flag.
+        @return The validated `ChatRequest`.
+        """
         return ChatRequest(
             conversation_id="thread-1",
             user_id="user-1",
@@ -19,6 +28,7 @@ class ChatVisionTest(unittest.TestCase):
         )
 
     def test_listing_card_turn_still_takes_bare_photos(self):
+        """@notice Photos without `see_photos` still start a listing-card turn."""
         req = self._request(see=False)
         self.assertEqual(listing_mode_of(req), "photos")
         state = graph_input(req)
@@ -26,6 +36,10 @@ class ChatVisionTest(unittest.TestCase):
         self.assertEqual(state["image_urls"], ["https://cdn.kosply.test/uploads/side.jpg"])
 
     def test_see_photos_stays_on_the_chatbot_and_keeps_the_picture(self):
+        """
+        @notice With `see_photos` the turn stays on the chatbot and the photo
+        @notice rides in the message as an image block.
+        """
         req = self._request(see=True)
         self.assertEqual(listing_mode_of(req), "chat")
         state = graph_input(req)

@@ -1,4 +1,7 @@
-"""History package: shared-table mirror of turns."""
+"""
+@title History package
+@notice Shared-table mirror of finished turns (`ai_conversations` / `ai_messages`).
+"""
 
 from .history_store import (
     append_message,

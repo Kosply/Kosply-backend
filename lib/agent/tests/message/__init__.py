@@ -1,1 +1,4 @@
-"""Stateful message tests package: fake model + canned shapes."""
+"""
+@title Stateful message tests
+@notice Fake model + canned shapes.
+"""

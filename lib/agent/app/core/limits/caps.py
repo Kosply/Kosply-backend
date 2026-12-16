@@ -1,9 +1,12 @@
-"""Capacity guards: body-size cap, bounded model runs, timeouts.
-
-Three independent knobs keep one slow/large request from hurting the rest:
-oversized bodies are rejected before parsing, concurrent model runs are
-capped (overflow gets 503, never a hung queue), and each run has a hard
-ceiling that surfaces as 504.
+"""
+@title Capacity guards
+@notice Body-size cap, bounded model runs, timeouts.
+@dev Three independent knobs keep one slow/large request from hurting the
+@dev rest: oversized bodies are rejected before parsing, concurrent model runs
+@dev are capped (overflow gets 503, never a hung queue), and each run has a
+@dev hard ceiling that surfaces as 504.
+@dev SSE streams differ: `stream_guarded` bounds the wait for each next event
+@dev and ends the stream with `error` + `done` instead of a 504.
 """
 
 import asyncio
@@ -16,27 +19,39 @@ from app.core.errors import ModelTimeout
 
 
 class BodyCapMiddleware:
-    """Raw ASGI middleware that rejects oversized bodies with 413.
-
-    The previous implementation trusted the ``Content-Length`` header, which a
-    caller simply omits when using ``Transfer-Encoding: chunked``. The cap was
-    therefore decorative, and the rate limiter downstream then buffered the whole
-    body with ``await request.body()`` before any size check — so N concurrent
-    chunked uploads could exhaust the process.
-
-    This counts the bytes actually received and cuts the connection off as soon
-    as the budget is gone, so the transfer framing does not matter. It has to be
-    raw ASGI (not a ``call_next`` middleware) because that is the only level at
-    which the ``receive`` channel can be wrapped.
+    """
+    @notice Raw ASGI middleware that rejects oversized bodies with 413.
+    @dev The previous implementation trusted the `Content-Length` header, which
+    @dev a caller simply omits when using `Transfer-Encoding: chunked`. The cap
+    @dev was therefore decorative, and the rate limiter downstream then buffered
+    @dev the whole body with `await request.body()` before any size check — so
+    @dev N concurrent chunked uploads could exhaust the process.
+    @dev This counts the bytes actually received and cuts the connection off as
+    @dev soon as the budget is gone, so the transfer framing does not matter. It
+    @dev has to be raw ASGI (not a `call_next` middleware) because that is the
+    @dev only level at which the `receive` channel can be wrapped.
     """
 
     def __init__(self, app, max_bytes: int) -> None:
-        """Store the downstream app and the byte budget."""
+        """
+        @notice Store the downstream app and the byte budget.
+        @param app The wrapped ASGI app.
+        @param max_bytes Largest accepted body in bytes (AI_MAX_BODY_BYTES).
+        """
         self.app = app
         self.max_bytes = max_bytes
 
     async def __call__(self, scope, receive, send) -> None:
-        """Pass the request through, aborting once the budget is exceeded."""
+        """
+        @notice Pass the request through, aborting once the budget is exceeded.
+        @dev A declared `Content-Length` over budget is refused before the app
+        @dev runs. Otherwise the body is counted as it arrives; once it is over
+        @dev budget the app is told the client disconnected and its response is
+        @dev replaced by a 413. Non-HTTP scopes pass straight through.
+        @param scope ASGI scope.
+        @param receive ASGI receive channel.
+        @param send ASGI send channel.
+        """
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -55,6 +70,11 @@ class BodyCapMiddleware:
         state = {"received": 0, "exceeded": False}
 
         async def counting_receive():
+            """
+            @notice `receive` that counts body bytes and fakes a disconnect once
+            @notice they exceed the budget.
+            @return The next ASGI message, or `http.disconnect` when over budget.
+            """
             message = await receive()
             if message.get("type") == "http.request":
                 state["received"] += len(message.get("body", b"") or b"")
@@ -75,6 +95,11 @@ class BodyCapMiddleware:
         substituted = False
 
         async def guarded_send(message):
+            """
+            @notice `send` that swaps the app's response for a 413 once the body
+            @notice went over budget.
+            @param message The ASGI message the app is sending.
+            """
             nonlocal responded, substituted
             if message.get("type") == "http.response.start":
                 responded = True
@@ -111,7 +136,11 @@ class BodyCapMiddleware:
 
 
 def _body_413(max_bytes: int) -> bytes:
-    """JSON body for a 413 response."""
+    """
+    @notice JSON body for a 413 response.
+    @param max_bytes The budget, quoted in the message.
+    @return The JSON bytes, with code `BODY_TOO_LARGE`.
+    """
     return (
         b'{"status":"error","code":"BODY_TOO_LARGE","message":"Body over '
         + str(max_bytes).encode()
@@ -120,7 +149,11 @@ def _body_413(max_bytes: int) -> bytes:
 
 
 async def _send_413(send, max_bytes: int) -> None:
-    """Write a complete 413 response."""
+    """
+    @notice Write a complete 413 response.
+    @param send ASGI send channel.
+    @param max_bytes The budget, quoted in the message.
+    """
     body = _body_413(max_bytes)
     await send({
         "type": "http.response.start",
@@ -134,7 +167,14 @@ async def _send_413(send, max_bytes: int) -> None:
 
 
 def body_cap_middleware(max_bytes: int):
-    """Factory kept for the ``app.add_middleware`` call site in main.py."""
+    """
+    @notice Factory kept for older `app.add_middleware` call sites.
+    @dev It returns the class itself and ignores `max_bytes`: the budget still
+    @dev has to be passed to `add_middleware`. main.py registers
+    @dev `BodyCapMiddleware` directly.
+    @param max_bytes Ignored.
+    @return The `BodyCapMiddleware` class.
+    """
     return BodyCapMiddleware
 
 
@@ -145,10 +185,19 @@ async def run_guarded(
     queue_timeout_s: float,
     run_timeout_s: float,
 ) -> Any:
-    """Run one model call under capacity guards.
-
-    Waits `queue_timeout_s` for a slot (else 503 ServerBusy), then runs at
-    most `run_timeout_s` (else ModelTimeout -> 504).
+    """
+    @notice Run one model call under capacity guards.
+    @dev Waits `queue_timeout_s` for a slot (else 503 ServerBusy), then runs at
+    @dev most `run_timeout_s` (else ModelTimeout -> 504). The slot is released
+    @dev however the run ends.
+    @param semaphore The in-flight semaphore (`app.state.inflight`).
+    @param operation Zero-argument factory for the awaitable, called only once
+      a slot is held.
+    @param queue_timeout_s Seconds to wait for a slot.
+    @param run_timeout_s Seconds the run may take.
+    @return Whatever the operation returns.
+    @throws ServerBusy When no slot frees within `queue_timeout_s` (503).
+    @throws ModelTimeout When the run exceeds `run_timeout_s` (504).
     """
     from app.core.errors import ServerBusy
 
@@ -171,12 +220,26 @@ async def stream_guarded(
     queue_timeout_s: float,
     run_timeout_s: float = 300.0,
 ) -> AsyncIterator[dict]:
-    """Hold one capacity slot for the whole SSE stream (released at the end).
-
-    The stream previously had no run ceiling at all, so a stalled upstream held
-    one of the (default 50) in-flight slots indefinitely and a handful of stalls
-    wedged the service for both streaming and non-streaming traffic. It now ends
-    with a terminal ``error`` + ``done`` pair rather than a silent truncation.
+    """
+    @notice Hold one capacity slot for the whole SSE stream (released at the end).
+    @dev The stream previously had no run ceiling at all, so a stalled upstream
+    @dev held one of the (default 50) in-flight slots indefinitely and a handful
+    @dev of stalls wedged the service for both streaming and non-streaming
+    @dev traffic. It now ends with a terminal `error` + `done` pair rather than a
+    @dev silent truncation.
+    @dev `run_timeout_s` bounds the wait for EACH next event, not the stream's
+    @dev total length: a run that keeps emitting can outlast it.
+    @dev Closing this generator closes `events` too, so a disconnect cancels the
+    @dev graph run.
+    @param semaphore The in-flight semaphore (`app.state.inflight`).
+    @param events The upstream SSE event iterator.
+    @param queue_timeout_s Seconds to wait for a slot.
+    @param run_timeout_s Longest wait for the next event.
+    @return Async iterator of the upstream events, plus `error` + `done` on a
+      stall.
+    @throws ServerBusy When no slot frees within `queue_timeout_s`. It is raised
+      on the first iteration, after EventSourceResponse has already sent the 200
+      headers, so the client sees an empty stream rather than a 503.
     """
     from app.core.errors import ServerBusy
 

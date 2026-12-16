@@ -24,11 +24,12 @@ require_cmd node
 
 usage() {
   cat <<'EOF'
-Usage: ./seed.sh [all|accounts|dashboard]
+Usage: ./seed.sh [all|accounts|dashboard|catalog]
 
   all        seed the operator account and every dashboard fixture (default)
   accounts   seed only the login-able operator account
   dashboard  seed only the dashboard fixtures (skips the account)
+  catalog    seed the 32 Malang listings with photos (needs dashboard sellers)
 
 Environment (set in .env or export inline):
   SEED_ADMIN_EMAIL     operator login email  (placeholder in this script)
@@ -42,7 +43,7 @@ EOF
 
 MODE="${1:-all}"
 case "$MODE" in
-  all | accounts | dashboard) ;;
+  all | accounts | dashboard | catalog) ;;
   -h | --help)
     usage
     exit 0

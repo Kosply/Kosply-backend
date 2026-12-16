@@ -1,4 +1,10 @@
-"""Agent tools, grouped by function. All tools are basic on purpose."""
+"""
+@title Agent tools package
+@notice Re-exports the tool registry: every tool the model may call, grouped
+@notice by function (catalog, chat, contact, listing, roles, ui).
+@dev All tools are basic on purpose: each one is a thin call to the server's
+@dev internal HTTP API or a pure function over the graph state.
+"""
 
 from .registry import (
     SENSITIVE_TOOLS,

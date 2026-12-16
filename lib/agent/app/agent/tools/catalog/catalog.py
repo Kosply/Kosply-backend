@@ -1,5 +1,10 @@
-"""Basic catalog tools (read-only). They call the Kosply server internal
-HTTP API — never the database directly (monorepo `lib/` rule).
+"""
+@title Catalog tools
+@notice Read-only search over the second-hand catalog and one-product detail.
+@dev They call the Kosply server's internal HTTP API — never the database
+@dev directly (monorepo `lib/` rule). The server only returns ACTIVE listings.
+@dev Results go back to the model as `str(dict)`, a Python repr;
+@dev `navigation.py` parses that to open a product on the phone.
 """
 
 from langchain_core.tools import tool
@@ -7,19 +12,25 @@ from langchain_core.tools import tool
 from app.core.errors import ToolError
 from app.core.http import server_get
 
-# Ceiling on returned rows. The model has to read every field of every item, so a
-# wide page is mostly context the user cannot use.
+# @notice Ceiling on returned rows.
+# @dev The model has to read every field of every item, so a wide page is mostly
+# @dev context the user cannot use.
 MAX_RESULTS = 30
 
 
 def _matches_category(item: dict, category: str) -> bool:
-    """Substring match, not equality.
-
-    `Product.category` is free text typed by the seller ("laptop", "Laptop",
-    "notebook", or blank), so an exact comparison meant any category the model
-    reasoned its way to -- "elektronik", "alat elektronik" -- matched nothing and
-    the tool reported an empty catalog. Substring matching in both directions
-    catches the seller's own wording as well as a broader category word.
+    """
+    @notice Whether a listing's category matches the one the model asked for.
+    @dev Substring match, not equality. `Product.category` is free text typed by
+    @dev the seller ("laptop", "Laptop", "notebook", or blank), so an exact
+    @dev comparison meant any category the model reasoned its way to --
+    @dev "elektronik", "alat elektronik" -- matched nothing and the tool
+    @dev reported an empty catalog. Substring matching in both directions
+    @dev catches the seller's own wording as well as a broader category word.
+    @param item One catalog row from the server.
+    @param category Category the model passed to `search_catalog`.
+    @return True when either lower-cased value contains the other; False when
+      either is blank.
     """
     actual = str(item.get("category") or "").strip().lower()
     wanted = category.strip().lower()
@@ -28,6 +39,17 @@ def _matches_category(item: dict, category: str) -> bool:
     return wanted in actual or actual in wanted
 
 
+# @notice Searches the second-hand catalog by keyword, optionally capped by
+# @notice price and category.
+# @dev The docstring below is the tool description the model reads: change it
+# @dev as prompt text, not as code documentation.
+# @dev The server returns at most `MAX_RESULTS` rows matching `query`;
+# @dev `max_price` and `category` are applied here, after the response.
+# @param query Short keyword, e.g. "laptop" (partial match on title/description).
+# @param max_price Budget in rupiah; rows priced above it are dropped.
+# @param category Seller-typed category, matched by `_matches_category`.
+# @return `str({"status": "ok", "query", "count", "items"})`.
+# @throws ToolError When the server call fails or answers with an error status.
 @tool
 def search_catalog(query: str, max_price: int | None = None, category: str | None = None) -> str:
     """Search the second-hand catalog by keyword, optionally capped by price/category.
@@ -59,6 +81,13 @@ def search_catalog(query: str, max_price: int | None = None, category: str | Non
     return str({"status": "ok", "query": query, "count": len(items), "items": items})
 
 
+# @notice Gets one product (description, price, stock, status, location,
+# @notice seller) by its id.
+# @dev The docstring below is the tool description the model reads: change it
+# @dev as prompt text, not as code documentation.
+# @param product_id The `id` from a `search_catalog` result.
+# @return `str()` of the server's JSON response.
+# @throws ToolError When `product_id` is blank, or the server call fails.
 @tool
 def get_product_detail(product_id: str) -> str:
     """Get one product (description, price, stock, status, location, seller) by its id.

@@ -1,10 +1,12 @@
-"""Photo listing mode through the shipped FastAPI app and the stateful fake.
-
-A chatbot turn stays on the existing path. A listing turn sends several
-already-uploaded photo URLs beside the caption (the phone takes the photo,
-uploads it, then hands the URL over). The card's title, description, and
-category come from the model. Price and stock stay empty until the user
-sends those two integers.
+"""
+@title Photo listing mode tests
+@notice Photo listing mode through the shipped FastAPI app and the stateful
+@notice fake.
+@dev A chatbot turn stays on the existing path. A listing turn sends several
+@dev already-uploaded photo URLs beside the caption (the phone takes the photo,
+@dev uploads it, then hands the URL over). The card's title, description, and
+@dev category come from the model. Price and stock stay empty until the user
+@dev sends those two integers.
 """
 
 import json
@@ -15,21 +17,32 @@ from app.main import app
 from tests.base_test import BaseAgentTest, canned_answer
 from tests.client import agent_headers
 
-# Distinct from anything the user sends. If this shows up on the card, the
-# model invented a price or a quantity.
+# @notice Price and stock the fake model puts in its listing reply.
+# @dev Distinct from anything the user sends. If this shows up on the card, the
+# @dev model invented a price or a quantity.
 _INVENTED_PRICE = 8675309
 _INVENTED_STOCK = 42
+# @notice Caption sent beside the photos on the listing turn.
 _CAPTION = "jual barang ini"
 
 
 def _side_url(name: str) -> str:
-    """One uploaded photo URL. Three of these exceed the 4000-character text cap."""
+    """
+    @notice One uploaded photo URL. Three of these exceed the 4000-character
+    @notice text cap.
+    @param name File stem, e.g. "depan".
+    @return `https://cdn.kosply.test/uploads/<name>-<1400 "a"s>.jpg`.
+    """
     pad = "a" * 1400
     return f"https://cdn.kosply.test/uploads/{name}-{pad}.jpg"
 
 
 def _photo_urls_seen(fake) -> list[str]:
-    """Image URLs the fake model actually received. Not a card parser."""
+    """
+    @notice Image URLs the fake model actually received. Not a card parser.
+    @param fake The stateful fake whose `seen_inputs` are scanned.
+    @return Every `image_url` block URL, in the order the model saw them.
+    """
     found = []
     for batch in fake.seen_inputs:
         for message in batch:
@@ -47,9 +60,10 @@ def _photo_urls_seen(fake) -> list[str]:
 
 
 class ListingModeTest(BaseAgentTest):
-    """HTTP: chatbot turn, then a 3-photo listing, then price and stock."""
+    """@notice HTTP: chatbot turn, then a 3-photo listing, then price and stock."""
 
     def _client(self):
+        """@notice ASGI client against the shipped app, with the internal key."""
         return AsyncClient(
             transport=ASGITransport(app=app),
             base_url="http://test",
@@ -57,7 +71,7 @@ class ListingModeTest(BaseAgentTest):
         )
 
     async def test_text_turn_has_no_listing_card(self):
-        """A normal text turn answers and does not fill a product card."""
+        """@notice A normal text turn answers and does not fill a product card."""
         reply = "Halo, COD dilakukan langsung dengan penjual."
         self.mount_fake([canned_answer(reply)])
         async with self._client() as client:
@@ -76,7 +90,10 @@ class ListingModeTest(BaseAgentTest):
         self.assertFalse(body.get("listing"))
 
     async def test_photos_then_user_price_and_stock(self):
-        """Three side photos make one card; price and stock arrive on the next turn."""
+        """
+        @notice Three side photos make one card; price and stock arrive on the
+        @notice next turn.
+        """
         photos = [_side_url("depan"), _side_url("samping"), _side_url("belakang")]
         self.assertGreater(len("".join(photos)), 4000)
         self.assertLess(len(_CAPTION), 4000)

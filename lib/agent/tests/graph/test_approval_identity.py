@@ -1,14 +1,16 @@
-"""Human-in-the-loop: approval must not become an impersonation vector.
-
-The gate itself is already covered by `tests/graph/test_graph.py` (interrupt,
-approve, reject). What was NOT covered is the property that makes it safe: the
-identity used by an APPROVED tool comes from the session, never from the model.
-
-`send_chat_message` and `request_seller_contact` take the acting user from graph
-state via `InjectedState`. If that were ever sourced from the model's tool
-arguments, "send this message" would silently become "send this message AS
-anyone" -- which is precisely the attack approval exists to prevent. So: pin the
-session user, and pin the refusal when there is no session at all.
+"""
+@title Approval identity tests
+@notice Human-in-the-loop: approval must not become an impersonation vector.
+@dev The gate itself is already covered by `tests/graph/test_graph.py`
+@dev (interrupt, approve, reject). What was NOT covered is the property that
+@dev makes it safe: the identity used by an APPROVED tool comes from the
+@dev session, never from the model.
+@dev `send_chat_message` and `request_seller_contact` take the acting user from
+@dev graph state via `InjectedState`. If that were ever sourced from the
+@dev model's tool arguments, "send this message" would silently become "send
+@dev this message AS anyone" -- which is precisely the attack approval exists
+@dev to prevent. So: pin the session user, and pin the refusal when there is
+@dev no session at all.
 """
 
 import unittest
@@ -21,27 +23,37 @@ from tests.base_test import BaseAgentTest, canned_answer, canned_tool_call
 
 
 class _Resp:
+    """@notice Minimal stand-in for a successful server response."""
+
     status_code = 200
 
     def raise_for_status(self):
+        """@notice Never raises: the stubbed call always succeeds."""
         return None
 
     def json(self):
+        """
+        @notice Body of the stubbed server answer.
+        @return `{"status": "ok"}`.
+        """
         return {"status": "ok"}
 
 
+# @notice Canned `send_chat_message` call (sensitive: pauses for approval).
 SEND_CALL = canned_tool_call("send_chat_message", {"conversation_id": "c1", "text": "halo"})
+# @notice Canned `request_seller_contact` call (sensitive: pauses for approval).
 CONTACT_CALL = canned_tool_call(
     "request_seller_contact", {"product_id": "p1", "message": "masih ada?"}
 )
 
 
 class ApprovalIdentityTest(BaseAgentTest):
-    """An approved action acts as the session user, never as the model."""
+    """@notice An approved action acts as the session user, never as the model."""
 
     THREAD_ID = "t-approve-identity"
 
     def test_write_tools_are_all_gated(self):
+        """@notice The approval gate covers exactly the three write tools."""
         # Anything that changes state on the server must be behind approval, or
         # the gate is decorative.
         self.assertEqual(
@@ -50,6 +62,10 @@ class ApprovalIdentityTest(BaseAgentTest):
         )
 
     async def test_approved_send_acts_as_the_session_user(self):
+        """
+        @notice An approved `send_chat_message` pauses first, then posts with
+        @notice the session user (`u-test`) as `senderId`.
+        """
         graph = self.make_graph([SEND_CALL, canned_answer("terkirim")])
         with mock.patch("app.agent.tools.chat.chat.server_post", return_value=_Resp()) as post:
             outs = await self.loop(graph, [("send", "kirim"), ("approve", True)])
@@ -61,7 +77,7 @@ class ApprovalIdentityTest(BaseAgentTest):
         self.assertEqual(post.call_args.kwargs["json"]["senderId"], "u-test")
 
     async def test_model_cannot_choose_the_acting_user(self):
-        """A model-supplied senderId/user_id is ignored."""
+        """@notice A model-supplied senderId/user_id is ignored."""
         graph = self.make_graph([
             canned_tool_call(
                 "send_chat_message",
@@ -84,6 +100,7 @@ class ApprovalIdentityTest(BaseAgentTest):
         )
 
     async def test_rejected_action_never_touches_the_network(self):
+        """@notice A rejected send never reaches the server."""
         graph = self.make_graph([SEND_CALL, canned_answer("dibatalkan")])
         with mock.patch("app.agent.tools.chat.chat.server_post", return_value=_Resp()) as post:
             outs = await self.loop(graph, [("send", "kirim"), ("approve", False)])
@@ -93,6 +110,7 @@ class ApprovalIdentityTest(BaseAgentTest):
         self.assertFalse(any("rejected" in c.lower() for c in contents if "rejected" not in c.lower()))
 
     async def test_contact_request_also_acts_as_the_session_user(self):
+        """@notice An approved contact request posts the session user as `buyerId`."""
         graph = self.make_graph([CONTACT_CALL, canned_answer("diproses")])
         with mock.patch("app.agent.tools.contact.contact.server_post", return_value=_Resp()) as post:
             await self.loop(graph, [("send", "hubungi penjual"), ("approve", True)])
@@ -100,7 +118,7 @@ class ApprovalIdentityTest(BaseAgentTest):
         self.assertEqual(post.call_args.kwargs["json"]["buyerId"], "u-test")
 
     async def test_read_only_tool_does_not_interrupt(self):
-        """Browsing must not pause, or the agent is unusable for search."""
+        """@notice Browsing must not pause, or the agent is unusable for search."""
         graph = self.make_graph([
             canned_tool_call("search_catalog", {"query": "laptop"}),
             canned_answer("ada 3 barang"),
@@ -114,11 +132,15 @@ class ApprovalIdentityTest(BaseAgentTest):
 
 
 class NoSessionNoSendTest(BaseAgentTest):
-    """With no user in state, an approved action still must not send."""
+    """@notice With no user in state, an approved action still must not send."""
 
     THREAD_ID = "t-nosession"
 
     async def test_approved_send_without_a_session_sends_nothing(self):
+        """
+        @notice Approving with no `user_id` in state sends nothing and the tool
+        @notice answers "No user in session".
+        """
         from langchain_core.messages import HumanMessage
 
         graph = self.make_graph([SEND_CALL, canned_answer("terkirim")])

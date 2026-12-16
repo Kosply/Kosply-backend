@@ -1,4 +1,9 @@
-"""Scope policy package: prompt text, rules, enforcement."""
+"""
+@title Scope policy package
+@notice Prompt text, rules, and their enforcement.
+@dev `rules.py` holds the constants and loads `system_prompt.md`; `guard.py`
+@dev applies them before and around the model call.
+"""
 
 from .guard import SCOPE_ID, Verdict, check_user_message, ensure_system_prompt, reply_for
 from .rules import (
