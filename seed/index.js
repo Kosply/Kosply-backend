@@ -3,7 +3,7 @@
  * @notice Writes the dashboard demo fixtures into the target database:
  * @notice the login-able operator account (`accounts.js`) and varied rows for
  * @notice every dashboard surface (`dashboard.js`).
- * @dev Entry point: `./seed.sh [all|accounts|dashboard]` from the repository
+ * @dev Entry point: `./seed.sh [all|accounts|dashboard|catalog]` from the repository
  * @dev root. Running `node seed/index.js` directly also works — dotenv is
  * @dev loaded below BEFORE the data layer is required, because the pool
  * @dev reads DATABASE_URL when it is first used.
@@ -18,9 +18,10 @@ const db = require('../lib/db/src/db');
 const { assertDevDatabase } = require('./guard');
 const { seedAccounts, resolveSeedAdminEmail } = require('./accounts');
 const { seedDashboard } = require('./dashboard');
+const { seedCatalog } = require('./catalog');
 
 /** @notice Accepted CLI modes. */
-const MODES = ['all', 'accounts', 'dashboard'];
+const MODES = ['all', 'accounts', 'dashboard', 'catalog'];
 
 /**
  * @notice Resolve the seeded operator's users-row id for audit fields.
@@ -74,6 +75,11 @@ const main = async () => {
 
   if (mode === 'all' || mode === 'dashboard') {
     Object.assign(summary, await seedDashboard(db, { adminUserId }));
+  }
+
+  // After the dashboard: the catalog is owned by the sellers it creates.
+  if (mode === 'all' || mode === 'catalog') {
+    Object.assign(summary, await seedCatalog(db));
   }
 
   console.log('[seed] done:', JSON.stringify(summary));

@@ -45,7 +45,7 @@ CREATE DATABASE IF NOT EXISTS kosply_agent;
 -- Scratch database for the drift gate (scripts/db/schema-diff.sh, and CI).
 -- It exists because the application role deliberately has no global CREATE
 -- privilege: granting it would be a licence to drop kosply_main too. A dedicated
--- database, granted to the role, keeps `db.sh drift` working without that.
+-- database, granted to the role, keeps "db.sh drift" working without that.
 CREATE DATABASE IF NOT EXISTS kosply_shadow;
 
 -- Application role: staging and main are separate databases under PM2, and

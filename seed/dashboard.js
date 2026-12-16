@@ -21,6 +21,8 @@
  * @dev The only login-able account is the dashboard operator from `accounts.js`.
  */
 const crypto = require('node:crypto');
+const { installPhotos, photoUrl } = require('./catalog');
+const { ktmUrl, localEvidence } = require('./demo-docs');
 
 /**
  * @notice Marker password for marketplace fixtures.
@@ -40,29 +42,36 @@ const ago = ({ days = 0, hours = 0, minutes = 0 } = {}) =>
   new Date(Date.now() - ((days * 24 + hours) * 60 + minutes) * 60 * 1000);
 
 /** @notice Marketplace accounts. Roles/sellers/src are chosen for variety. */
+/** @dev Old seed email, new email, new username. */
+const RENAMED_USERS = [
+  ['alisa.kujou@kosply.test', 'aulia.kusuma@kosply.test', 'auliakusuma'],
+  ['manhattan.cafe@kosply.test', 'maya.kartika@kosply.test', 'mayakartika'],
+  ['arima.kousei@kosply.test', 'arif.kurniawan@kosply.test', 'arifkurniawan'],
+];
+
 const USERS = [
-  { email: 'arima.kousei@kosply.test', username: 'arimakousei', name: 'Muhammad Arima Kousei', universitas: 'Universitas Brawijaya', programStudi: 'Teknik Mesin', role: 'BUYER' },
-  { email: 'alisa.kujou@kosply.test', username: 'alisakujou', name: 'Alisa Mikhailovna Kujou', universitas: 'Universitas Airlangga', programStudi: 'Teknologi Informasi', role: 'SELLER', bio: 'Lapak mahasiswa TI: laptop, buku, dan alat praktikum bekas.' },
-  { email: 'manhattan.cafe@kosply.test', username: 'manhattancafe', name: 'Manhattan Cafe', universitas: 'Universitas Indonesia', programStudi: 'Kedokteran Hewan', role: 'SELLER', bio: 'Peralatan kos & dapur, semua masih layak pakai.' },
-  { email: 'bima.aryo@kosply.test', username: 'bimaaryo', name: 'Bima Aryo', universitas: 'Universitas Padjadjaran', programStudi: 'Farmasi', role: 'SELLER', bio: 'Jual barang elektronik bekas.', isActive: false },
-  { email: 'nadia.putri@kosply.test', username: 'nadiaputri', name: 'Nadia Putri', universitas: 'Universitas Gadjah Mada', programStudi: 'Ilmu Komputer', role: 'BUYER' },
-  { email: 'raka.pratama@kosply.test', username: 'rakapratama', name: 'Raka Pratama', universitas: 'Institut Teknologi Bandung', programStudi: 'Teknik Elektro', role: 'BUYER' },
-  { email: 'dimas.saputra@kosply.test', username: 'dimassaputra', name: 'Dimas Saputra', universitas: 'Universitas Diponegoro', programStudi: 'Akuntansi', role: 'BUYER' },
-  { email: 'clara.wijaya@kosply.test', username: 'clarawijaya', name: 'Clara Wijaya', universitas: 'Universitas Bina Nusantara', programStudi: 'Desain Komunikasi Visual', role: 'BUYER' },
+  { email: 'arif.kurniawan@kosply.test', username: 'arifkurniawan', name: 'Muhammad Arif Kurniawan', universitas: 'Universitas Brawijaya', programStudi: 'Teknik Mesin', role: 'BUYER' },
+  { email: 'aulia.kusuma@kosply.test', username: 'auliakusuma', name: 'Aulia Kusumawardani', universitas: 'Universitas Brawijaya', programStudi: 'Teknologi Informasi', role: 'SELLER', bio: 'Lapak mahasiswa TI: laptop, buku, dan alat praktikum bekas.' },
+  { email: 'maya.kartika@kosply.test', username: 'mayakartika', name: 'Maya Kartika Sari', universitas: 'Universitas Negeri Malang', programStudi: 'Pendidikan Tata Boga', role: 'SELLER', bio: 'Peralatan kos & dapur, semua masih layak pakai.' },
+  { email: 'bima.aryo@kosply.test', username: 'bimaaryo', name: 'Bima Aryo', universitas: 'Universitas Muhammadiyah Malang', programStudi: 'Farmasi', role: 'SELLER', bio: 'Jual barang elektronik bekas.', isActive: false },
+  { email: 'nadia.putri@kosply.test', username: 'nadiaputri', name: 'Nadia Putri', universitas: 'Universitas Brawijaya', programStudi: 'Ilmu Komputer', role: 'BUYER' },
+  { email: 'raka.pratama@kosply.test', username: 'rakapratama', name: 'Raka Pratama', universitas: 'Politeknik Negeri Malang', programStudi: 'Teknik Elektro', role: 'BUYER' },
+  { email: 'dimas.saputra@kosply.test', username: 'dimassaputra', name: 'Dimas Saputra', universitas: 'Universitas Muhammadiyah Malang', programStudi: 'Akuntansi', role: 'BUYER' },
+  { email: 'clara.wijaya@kosply.test', username: 'clarawijaya', name: 'Clara Wijaya', universitas: 'Universitas Ma Chung', programStudi: 'Desain Komunikasi Visual', role: 'BUYER' },
   { email: 'intan.permata@kosply.test', username: 'intanpermata', name: 'Intan Permata', universitas: 'Universitas Negeri Malang', programStudi: 'Pendidikan Bahasa Inggris', role: 'BUYER' },
-  { email: 'sinta.dewi@kosply.test', username: 'sintadewi', name: 'Sinta Dewi', universitas: 'Universitas Sebelas Maret', programStudi: 'Agroteknologi', role: 'BUYER' },
-  { email: 'yusuf.maulana@kosply.test', username: 'yusufmaulana', name: 'Yusuf Maulana', universitas: 'Universitas Hasanuddin', programStudi: 'Teknik Sipil', role: 'BUYER' },
+  { email: 'sinta.dewi@kosply.test', username: 'sintadewi', name: 'Sinta Dewi', universitas: 'Universitas Brawijaya', programStudi: 'Agroteknologi', role: 'BUYER' },
+  { email: 'yusuf.maulana@kosply.test', username: 'yusufmaulana', name: 'Yusuf Maulana', universitas: 'Institut Teknologi Nasional Malang', programStudi: 'Teknik Sipil', role: 'BUYER' },
 ];
 
 /** @notice Catalog rows. Statuses cover ACTIVE / SOLD / ARCHIVED. */
 const PRODUCTS = [
-  { id: 'seed-product-1', sellerEmail: 'alisa.kujou@kosply.test', title: 'Laptop ThinkPad X230', description: 'i5 gen 3, RAM 8GB, SSD 256GB. Baterai masih 3 jam, minus body lecet pemakaian.', price: 2650000, stock: 1, category: 'Elektronik', latitude: -7.952, longitude: 112.614, locationLabel: 'Kos daerah UB, Malang', imageUrls: ['https://cdn.kosply.test/seed/thinkpad-x230.jpg'] },
-  { id: 'seed-product-2', sellerEmail: 'alisa.kujou@kosply.test', title: 'Buku Kalkulus Purcell Edisi 9', description: 'Coretan tipis di bab 1-2, sisanya masih bersih. Cocok buat mahasiswa baru.', price: 45000, stock: 2, category: 'Buku', latitude: -7.268, longitude: 112.751, locationLabel: 'Perpustakaan pusat, Surabaya', imageUrls: ['https://cdn.kosply.test/seed/kalkulus-purcell.jpg'] },
-  { id: 'seed-product-3', sellerEmail: 'manhattan.cafe@kosply.test', title: 'Kipas angin kos Cosmos', description: 'Masih dingin, minus dus. Ambil sendiri di kos ya.', price: 150000, stock: 1, category: 'Peralatan Kos', latitude: -6.36, longitude: 106.827, locationLabel: 'Kos daerah UI, Depok', imageUrls: ['https://cdn.kosply.test/seed/kipas-cosmos.jpg'] },
-  { id: 'seed-product-4', sellerEmail: 'manhattan.cafe@kosply.test', title: 'Rice cooker mini Miyako', description: 'Kapasitas 1.2L, masih normal semua fungsi. Bonus mangkuk kukus.', price: 95000, stock: 1, category: 'Peralatan Kos', latitude: -6.361, longitude: 106.829, locationLabel: 'Stasiun UI, Depok', imageUrls: ['https://cdn.kosply.test/seed/rice-cooker.jpg'] },
-  { id: 'seed-product-5', sellerEmail: 'bima.aryo@kosply.test', title: 'Sepeda lipat Element', description: 'Kondisi 90%, baru ganti ban belakang. Sudah laku bulan ini.', price: 1250000, stock: 0, category: 'Olahraga', latitude: -6.914, longitude: 107.609, locationLabel: 'Dipatiukur, Bandung', status: 'SOLD', soldAt: ago({ days: 5 }), imageUrls: ['https://cdn.kosply.test/seed/sepeda-lipat.jpg'] },
-  { id: 'seed-product-6', sellerEmail: 'bima.aryo@kosply.test', title: 'iPhone XR 64GB ex-iCloud', description: 'Barang original, mulus, garansi pribadi 7 hari.', price: 3800000, stock: 1, category: 'Elektronik', latitude: -6.916, longitude: 107.611, locationLabel: 'Dago, Bandung', status: 'ARCHIVED', imageUrls: ['https://cdn.kosply.test/seed/iphone-xr.jpg'] },
-  { id: 'seed-product-7', sellerEmail: 'alisa.kujou@kosply.test', title: 'Jas lab kimia ukuran M', description: 'Dipakai satu semester, tidak ada noda. Warna putih masih rapi.', price: 60000, stock: 3, category: 'Peralatan Kos', latitude: -7.265, longitude: 112.749, locationLabel: 'Kampus ITS, Surabaya', imageUrls: ['https://cdn.kosply.test/seed/jas-lab.jpg'] },
+  { id: 'seed-product-1', sellerEmail: 'aulia.kusuma@kosply.test', title: 'Laptop ThinkPad X230', description: 'ThinkPad X230 dengan i5 generasi 3, RAM 8GB, dan SSD 256GB, jadi booting cepat. Baterai masih tahan sekitar 3 jam untuk mengetik. Ada lecet pemakaian di bodi, layar dan keyboard normal. Sudah terpasang Windows dan Office. Bisa tes di tempat sebelum bayar.', price: 2650000, stock: 1, category: 'Elektronik', latitude: -7.95231, longitude: 112.61502, locationLabel: 'Kos daerah UB, Ketawanggede, Malang', imageUrls: [photoUrl('laptop-thinkpad-t440')] },
+  { id: 'seed-product-2', sellerEmail: 'aulia.kusuma@kosply.test', title: 'Buku Kalkulus Purcell Edisi 9', description: 'Buku Kalkulus Purcell edisi 9, wajib untuk Kalkulus 1 dan 2 di banyak jurusan teknik dan MIPA. Ada coretan tipis di bab 1 sampai 2, sisanya masih bersih. Semua halaman lengkap dan jilid kuat. Cocok untuk mahasiswa baru yang mau hemat.', price: 45000, stock: 2, category: 'Buku', latitude: -7.96012, longitude: 112.61755, locationLabel: 'Perpustakaan UM, Malang', imageUrls: [photoUrl('buku-kalkulus')] },
+  { id: 'seed-product-3', sellerEmail: 'maya.kartika@kosply.test', title: 'Kipas angin kos Cosmos', description: 'Kipas angin Cosmos untuk kamar kos, anginnya masih kencang dan dingin. Semua tombol kecepatan normal dan putar kiri kanan berfungsi. Minus dus karena sudah dibuang. Sudah dibersihkan sebelum dijual. Ambil sendiri di kos ya.', price: 150000, stock: 1, category: 'Peralatan Kos', latitude: -7.9217, longitude: 112.5979, locationLabel: 'Tlogomas dekat UMM, Malang', imageUrls: [photoUrl('kipas-angin-meja')] },
+  { id: 'seed-product-4', sellerEmail: 'maya.kartika@kosply.test', title: 'Rice cooker mini Miyako', description: 'Rice cooker mini Miyako kapasitas 1,2 liter, semua fungsi masak dan penghangat normal. Lapisan anti lengket masih bagus. Bonus mangkuk kukus untuk telur atau sayur. Cocok untuk anak kos yang sering masak sendiri.', price: 95000, stock: 1, category: 'Peralatan Kos', latitude: -7.9465, longitude: 112.6159, locationLabel: 'Jl. Soekarno-Hatta dekat Polinema, Malang', imageUrls: [photoUrl('rice-cooker-mini')] },
+  { id: 'seed-product-5', sellerEmail: 'bima.aryo@kosply.test', title: 'Sepeda lipat Element', description: 'Sepeda lipat Element, kondisi sekitar 90 persen. Ban belakang baru diganti, rem pakem, dan engsel lipat kokoh. Praktis untuk ke kampus lalu dilipat masuk kamar kos. Sudah laku bulan ini, terima kasih.', price: 1250000, stock: 0, category: 'Olahraga', latitude: -7.9412, longitude: 112.6084, locationLabel: 'Dinoyo dekat UIN Maliki, Malang', status: 'SOLD', soldAt: ago({ days: 5 }), imageUrls: [photoUrl('sepeda-lipat')] },
+  { id: 'seed-product-6', sellerEmail: 'bima.aryo@kosply.test', title: 'iPhone XR 64GB ex-iCloud', description: 'iPhone XR 64GB, barang original dan bodi mulus. Face ID dan kamera normal, baterai masih sehat. Sudah logout iCloud dan siap dipakai akun baru. Dapat garansi pribadi 7 hari untuk kerusakan mesin. Bisa cek kelengkapan saat COD.', price: 3800000, stock: 1, category: 'Elektronik', latitude: -7.9558, longitude: 112.6183, locationLabel: 'Jl. Veteran depan Matos, Malang', status: 'ARCHIVED', imageUrls: [photoUrl('iphone-xr')] },
+  { id: 'seed-product-7', sellerEmail: 'aulia.kusuma@kosply.test', title: 'Jas lab kimia ukuran M', description: 'Jas lab ukuran M, dipakai satu semester untuk praktikum kimia. Tidak ada noda atau bekas zat, warna putih masih rapi. Kancing lengkap dan sudah dicuci bersih. Cocok untuk mahasiswa baru MIPA atau farmasi.', price: 60000, stock: 3, category: 'Peralatan Kos', latitude: -7.9527, longitude: 112.6139, locationLabel: 'Fakultas MIPA UB, Malang', imageUrls: [photoUrl('jas-lab')] },
 ];
 
 /**
@@ -71,13 +80,13 @@ const PRODUCTS = [
  * @dev top), so the PENDING rows are the newest.
  */
 const VERIFICATIONS = [
-  { userEmail: 'alisa.kujou@kosply.test', namaLengkap: 'Alisa Mikhailovna Kujou', nim: '162112133001', universitas: 'Universitas Airlangga', programStudi: 'Teknologi Informasi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-alisa.jpg', status: 'APPROVED', isActive: true, action: 'APPROVE', actionNote: 'KTM valid, NIM terdaftar.', reviewedAt: ago({ days: 21 }), updatedAt: ago({ days: 21 }) },
-  { userEmail: 'manhattan.cafe@kosply.test', namaLengkap: 'Manhattan Cafe', nim: '204112200452', universitas: 'Universitas Indonesia', programStudi: 'Kedokteran Hewan', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-manhattan.jpg', status: 'APPROVED', isActive: true, action: 'APPROVE', actionNote: 'Data cocok dengan SIAK.', reviewedAt: ago({ days: 14 }), updatedAt: ago({ days: 14 }) },
-  { userEmail: 'bima.aryo@kosply.test', namaLengkap: 'Bima Aryo', nim: '264110180033', universitas: 'Universitas Padjadjaran', programStudi: 'Farmasi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-bima.jpg', status: 'APPROVED', isActive: false, action: 'APPROVE', actionNote: 'Disetujui; dibekukan setelah laporan penipuan RPT-SEED-008.', reviewedAt: ago({ days: 25 }), updatedAt: ago({ days: 2 }) },
-  { userEmail: 'raka.pratama@kosply.test', namaLengkap: 'Raka Pratama', nim: '132210450088', universitas: 'Institut Teknologi Bandung', programStudi: 'Teknik Elektro', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-raka.jpg', status: 'PENDING', action: 'NONE', updatedAt: ago({ hours: 3 }) },
+  { userEmail: 'aulia.kusuma@kosply.test', namaLengkap: 'Aulia Kusumawardani', nim: '162112133001', universitas: 'Universitas Brawijaya', programStudi: 'Teknologi Informasi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-alisa.jpg', status: 'APPROVED', isActive: true, action: 'APPROVE', actionNote: 'KTM valid, NIM terdaftar.', reviewedAt: ago({ days: 21 }), updatedAt: ago({ days: 21 }) },
+  { userEmail: 'maya.kartika@kosply.test', namaLengkap: 'Maya Kartika Sari', nim: '204112200452', universitas: 'Universitas Negeri Malang', programStudi: 'Pendidikan Tata Boga', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-manhattan.jpg', status: 'APPROVED', isActive: true, action: 'APPROVE', actionNote: 'Data cocok dengan SIAK.', reviewedAt: ago({ days: 14 }), updatedAt: ago({ days: 14 }) },
+  { userEmail: 'bima.aryo@kosply.test', namaLengkap: 'Bima Aryo', nim: '264110180033', universitas: 'Universitas Muhammadiyah Malang', programStudi: 'Farmasi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-bima.jpg', status: 'APPROVED', isActive: false, action: 'APPROVE', actionNote: 'Disetujui; dibekukan setelah laporan penipuan RPT-SEED-008.', reviewedAt: ago({ days: 25 }), updatedAt: ago({ days: 2 }) },
+  { userEmail: 'raka.pratama@kosply.test', namaLengkap: 'Raka Pratama', nim: '2131130045', universitas: 'Politeknik Negeri Malang', programStudi: 'Teknik Elektro', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-raka.jpg', status: 'PENDING', action: 'NONE', updatedAt: ago({ hours: 3 }) },
   { userEmail: 'intan.permata@kosply.test', namaLengkap: 'Intan Permata', nim: '230411600121', universitas: 'Universitas Negeri Malang', programStudi: 'Pendidikan Bahasa Inggris', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-intan.jpg', status: 'PENDING', action: 'NONE', updatedAt: ago({ hours: 9 }) },
-  { userEmail: 'dimas.saputra@kosply.test', namaLengkap: 'Dimas Saputra', nim: '120301171044', universitas: 'Universitas Diponegoro', programStudi: 'Akuntansi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-dimas.jpg', status: 'PENDING', action: 'NONE', updatedAt: ago({ days: 1, hours: 6 }) },
-  { userEmail: 'clara.wijaya@kosply.test', namaLengkap: 'Clara Wijaya', nim: '244001330099', universitas: 'Universitas Bina Nusantara', programStudi: 'Desain Komunikasi Visual', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-clara.jpg', status: 'REJECTED', isActive: false, action: 'REJECT', rejectionReason: 'Foto KTM tidak terbaca (blur) — silakan unggah ulang.', actionNote: 'Menunggu unggah ulang.', reviewedAt: ago({ days: 3 }), updatedAt: ago({ days: 3 }) },
+  { userEmail: 'dimas.saputra@kosply.test', namaLengkap: 'Dimas Saputra', nim: '202210170311044', universitas: 'Universitas Muhammadiyah Malang', programStudi: 'Akuntansi', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-dimas.jpg', status: 'PENDING', action: 'NONE', updatedAt: ago({ days: 1, hours: 6 }) },
+  { userEmail: 'clara.wijaya@kosply.test', namaLengkap: 'Clara Wijaya', nim: '2241023009', universitas: 'Universitas Ma Chung', programStudi: 'Desain Komunikasi Visual', ktmImageUrl: 'https://cdn.kosply.test/seed/ktm-clara.jpg', status: 'REJECTED', isActive: false, action: 'REJECT', rejectionReason: 'Foto KTM tidak terbaca (blur) — silakan unggah ulang.', actionNote: 'Menunggu unggah ulang.', reviewedAt: ago({ days: 3 }), updatedAt: ago({ days: 3 }) },
 ];
 
 /**
@@ -86,16 +95,16 @@ const VERIFICATIONS = [
  * @dev dashboard escalation queue leads with fresh cases.
  */
 const REPORTS = [
-  { reportNo: 'RPT-SEED-001', reporterEmail: 'sinta.dewi@kosply.test', reportedUserEmail: 'raka.pratama@kosply.test', category: 'PENIPUAN', description: 'Minta DP 200rb buat "booking" barang, setelah transfer nomor tidak aktif.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-001-transfer.jpg', 'https://cdn.kosply.test/seed/bukti-001-chat.jpg'], status: 'PENDING', createdAt: ago({ hours: 4 }), updatedAt: ago({ hours: 4 }) },
-  { reportNo: 'RPT-SEED-002', reporterEmail: 'nadia.putri@kosply.test', reportedProductId: 'seed-product-3', category: 'BARANG_TIDAK_SESUAI', description: 'Kipas yang dikirim lecet parah dan baling-baling goyang, tidak seperti di foto.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-002-unboxing.jpg'], status: 'PENDING', createdAt: ago({ hours: 7 }), updatedAt: ago({ hours: 7 }) },
+  { reportNo: 'RPT-SEED-001', reporterEmail: 'aulia.kusuma@kosply.test', reportedUserEmail: 'raka.pratama@kosply.test', category: 'PENIPUAN', description: 'Saat COD menunjukkan bukti transfer palsu dan minta laptop diserahkan dulu, saldo tidak pernah masuk.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-001-transfer.jpg', 'https://cdn.kosply.test/seed/bukti-001-chat.jpg'], status: 'PENDING', createdAt: ago({ hours: 4 }), updatedAt: ago({ hours: 4 }) },
+  { reportNo: 'RPT-SEED-002', reporterEmail: 'nadia.putri@kosply.test', reportedProductId: 'seed-product-3', category: 'BARANG_TIDAK_SESUAI', description: 'Saat COD kipasnya lecet parah dan baling-baling goyang, tidak seperti di foto listing.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-002-foto.jpg'], status: 'PENDING', createdAt: ago({ hours: 7 }), updatedAt: ago({ hours: 7 }) },
   { reportNo: 'RPT-SEED-003', reporterEmail: 'yusuf.maulana@kosply.test', reportedProductId: 'seed-product-1', category: 'HARGA_MENYESATKAN', description: 'Harga di deskripsi 2.6jt tapi saat chat diminta tambahan 400rb "biaya pengecekan".', evidenceUrls: [], status: 'PENDING', createdAt: ago({ days: 1, hours: 2 }), updatedAt: ago({ days: 1, hours: 2 }) },
-  { reportNo: 'RPT-SEED-004', reporterEmail: 'arima.kousei@kosply.test', reportedUserEmail: 'manhattan.cafe@kosply.test', category: 'SPAM', description: 'Flooding chat: produk yang sama di-bump puluhan kali dengan template identik.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-004-screenshot.png'], status: 'PENDING', createdAt: ago({ days: 2 }), updatedAt: ago({ days: 2 }) },
+  { reportNo: 'RPT-SEED-004', reporterEmail: 'arif.kurniawan@kosply.test', reportedUserEmail: 'maya.kartika@kosply.test', category: 'SPAM', description: 'Flooding chat: produk yang sama di-bump puluhan kali dengan template identik.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-004-screenshot.png'], status: 'PENDING', createdAt: ago({ days: 2 }), updatedAt: ago({ days: 2 }) },
   { reportNo: 'RPT-SEED-005', reporterEmail: 'sinta.dewi@kosply.test', reportedProductId: 'seed-product-7', category: 'KONTEN_TIDAK_PANTAS', description: 'Foto produk memuat tulisan kasar yang tidak pantas.', evidenceUrls: [], status: 'IN_REVIEW', createdAt: ago({ days: 4 }), updatedAt: ago({ days: 1 }) },
-  { reportNo: 'RPT-SEED-006', reporterEmail: 'alisa.kujou@kosply.test', reportedUserEmail: 'dimas.saputra@kosply.test', category: 'PENIPUAN', description: 'Mengaku mahasiswa tapi NIM dan kampusnya tidak ditemukan saat dicek.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-006-nim.png'], status: 'IN_REVIEW', createdAt: ago({ days: 6 }), updatedAt: ago({ days: 2 }) },
+  { reportNo: 'RPT-SEED-006', reporterEmail: 'aulia.kusuma@kosply.test', reportedUserEmail: 'dimas.saputra@kosply.test', category: 'PENIPUAN', description: 'Mengaku mahasiswa tapi NIM dan kampusnya tidak ditemukan saat dicek.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-006-nim.png'], status: 'IN_REVIEW', createdAt: ago({ days: 6 }), updatedAt: ago({ days: 2 }) },
   { reportNo: 'RPT-SEED-007', reporterEmail: 'nadia.putri@kosply.test', reportedProductId: 'seed-product-6', category: 'BARANG_PALSU', description: 'iPhone yang dijual ternyata unit refurbish pasar, bukan ex-iCloud mulus seperti klaim.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-007-imei.jpg'], status: 'RESOLVED', action: 'DELETE_PRODUCT', actionNote: 'Terbukti refurbish tidak sesuai deskripsi — listing diarsipkan.', reviewedAt: ago({ days: 5 }), createdAt: ago({ days: 10 }), updatedAt: ago({ days: 5 }) },
   { reportNo: 'RPT-SEED-008', reporterEmail: 'yusuf.maulana@kosply.test', reportedUserEmail: 'bima.aryo@kosply.test', category: 'PENIPUAN', description: 'Setelah pembayaran DP sepeda lipat, penjual menghilang dan memblokir korban.', evidenceUrls: ['https://cdn.kosply.test/seed/bukti-008-chat.jpg', 'https://cdn.kosply.test/seed/bukti-008-transfer.jpg'], status: 'RESOLVED', action: 'BAN_USER', actionNote: 'Pola penipuan DP berulang — akun dibekukan dan lapak dinonaktifkan.', reviewedAt: ago({ days: 2 }), createdAt: ago({ days: 8 }), updatedAt: ago({ days: 2 }) },
-  { reportNo: 'RPT-SEED-009', reporterEmail: 'clara.wijaya@kosply.test', reportedUserEmail: 'yusuf.maulana@kosply.test', category: 'LAINNYA', description: 'Pengguna minta tukar nomor pribadi berulang walau sudah ditolak.', evidenceUrls: [], status: 'RESOLVED', action: 'WARNING', actionNote: 'Peringatan pertama, tidak ada pelanggaran lanjutan.', reviewedAt: ago({ days: 6 }), createdAt: ago({ days: 12 }), updatedAt: ago({ days: 6 }) },
-  { reportNo: 'RPT-SEED-010', reporterEmail: 'arima.kousei@kosply.test', reportedProductId: 'seed-product-4', category: 'SPAM', description: 'Dikira spam karena diposting ulang, ternyata memang stok baru.', evidenceUrls: [], status: 'REJECTED', action: 'NONE', actionNote: 'Tidak terbukti — penjual menambah stok, bukan duplikasi.', reviewedAt: ago({ days: 9 }), createdAt: ago({ days: 13 }), updatedAt: ago({ days: 9 }) },
+  { reportNo: 'RPT-SEED-009', reporterEmail: 'maya.kartika@kosply.test', reportedUserEmail: 'yusuf.maulana@kosply.test', category: 'LAINNYA', description: 'Pembeli terus minta nomor pribadi lewat chat walau sudah ditolak.', evidenceUrls: [], status: 'RESOLVED', action: 'WARNING', actionNote: 'Peringatan pertama, tidak ada pelanggaran lanjutan.', reviewedAt: ago({ days: 6 }), createdAt: ago({ days: 12 }), updatedAt: ago({ days: 6 }) },
+  { reportNo: 'RPT-SEED-010', reporterEmail: 'arif.kurniawan@kosply.test', reportedProductId: 'seed-product-4', category: 'SPAM', description: 'Dikira spam karena diposting ulang, ternyata memang stok baru.', evidenceUrls: [], status: 'REJECTED', action: 'NONE', actionNote: 'Tidak terbukti — penjual menambah stok, bukan duplikasi.', reviewedAt: ago({ days: 9 }), createdAt: ago({ days: 13 }), updatedAt: ago({ days: 9 }) },
 ];
 
 /**
@@ -107,22 +116,22 @@ const REPORTS = [
  */
 const TICKETS = [
   {
-    ticketNo: 'KSP-SEED-001', userEmail: 'arima.kousei@kosply.test', category: 'AKUN', status: 'ACTIVE',
+    ticketNo: 'KSP-SEED-001', userEmail: 'arif.kurniawan@kosply.test', category: 'AKUN', status: 'ACTIVE',
     subject: 'Tidak bisa login setelah ganti HP', description: 'Sejak ganti HP, login selalu gagal walau password benar. Sudah coba reset password.',
     createdAt: ago({ hours: 5 }), updatedAt: ago({ hours: 2 }), lastMessageAt: ago({ hours: 2 }),
     messages: [
       { id: 'seed-ksp001-m1', sender: 'user', text: 'Halo, saya tidak bisa login sejak ganti HP. Password benar tapi selalu ditolak.', createdAt: ago({ hours: 5 }) },
-      { id: 'seed-ksp001-m2', sender: 'admin', text: 'Halo Arima, coba login sekali lagi ya — sesi lama di HP lama sudah kami putus. Kalau masih gagal, kirim screenshot pesan error-nya.', createdAt: ago({ hours: 3 }), isRead: true },
+      { id: 'seed-ksp001-m2', sender: 'admin', text: 'Halo Arif, coba login sekali lagi ya — sesi lama di HP lama sudah kami putus. Kalau masih gagal, kirim screenshot pesan error-nya.', createdAt: ago({ hours: 3 }), isRead: true },
       { id: 'seed-ksp001-m3', sender: 'dashboard', text: 'Catatan: akun aktif, tidak ada percobaan login gagal >5x dari IP berbeda.', createdAt: ago({ hours: 2 }), isInternal: true },
     ],
   },
   {
     ticketNo: 'KSP-SEED-002', userEmail: 'nadia.putri@kosply.test', category: 'LAPORAN', status: 'ACTIVE',
-    subject: 'Penjual minta transfer di luar COD', description: 'Penjual menolak COD dan memaksa transfer DP sebelum ketemuan.',
+    subject: 'Laporan RPT-SEED-002 belum ditinjau', description: 'Tadi pagi saya melaporkan listing kipas yang tidak sesuai foto, statusnya masih menunggu.',
     createdAt: ago({ hours: 8 }), updatedAt: ago({ hours: 4 }), lastMessageAt: ago({ hours: 4 }),
     messages: [
-      { id: 'seed-ksp002-m1', sender: 'user', text: 'Mohon dicek ya, penjualnya maksa transfer dulu padahal aturan kampus COD ketemuan.', createdAt: ago({ hours: 8 }) },
-      { id: 'seed-ksp002-m2', sender: 'admin', text: 'Terima kasih laporannya. Tolong lampirkan screenshot chat-nya supaya bisa kami tindak lanjuti ke tim moderasi.', createdAt: ago({ hours: 4 }), isRead: true },
+      { id: 'seed-ksp002-m1', sender: 'user', text: 'Laporan saya soal kipas (RPT-SEED-002) masih menunggu. Kira-kira kapan ditinjau?', createdAt: ago({ hours: 8 }) },
+      { id: 'seed-ksp002-m2', sender: 'admin', text: 'Laporanmu sudah masuk antrean moderasi dan biasanya ditinjau dalam 1x24 jam. Kalau ada foto tambahan, kirim di sini ya.', createdAt: ago({ hours: 4 }), isRead: true },
     ],
   },
   {
@@ -146,22 +155,22 @@ const TICKETS = [
   },
   {
     ticketNo: 'KSP-SEED-005', userEmail: 'sinta.dewi@kosply.test', category: 'PRODUK', status: 'CLOSED',
-    subject: 'Barang tidak sesuai deskripsi', description: 'Jas lab yang datang ukurannya S, padahal deskripsi tertulis M.',
+    subject: 'Produk terjual masih ada di favorit', description: 'Beberapa produk di Favorit saya sudah terjual tapi masih muncul.',
     createdAt: ago({ days: 7 }), updatedAt: ago({ hours: 20 }), lastMessageAt: ago({ hours: 21 }),
     messages: [
-      { id: 'seed-ksp005-m1', sender: 'user', text: 'Ukuran yang dikirim S, deskripsi bilang M. Bagaimana ini?', createdAt: ago({ days: 7 }) },
-      { id: 'seed-ksp005-m2', sender: 'admin', text: 'Kami sudah hubungi penjual; stok M akan dikirim ulang tanpa biaya tambahan.', createdAt: ago({ days: 6 }), isRead: true },
-      { id: 'seed-ksp005-m3', sender: 'user', text: 'Barang pengganti sudah sampai, terima kasih!', createdAt: ago({ hours: 21 }), isRead: true },
+      { id: 'seed-ksp005-m1', sender: 'user', text: 'Produk yang sudah terjual masih ada di Favorit saya. Bisa dihapus?', createdAt: ago({ days: 7 }) },
+      { id: 'seed-ksp005-m2', sender: 'admin', text: 'Bisa, buka Favorit lalu tekan ikon hati di produk itu. Produk yang sudah terjual memang tetap tampil supaya kamu tahu statusnya.', createdAt: ago({ days: 6 }), isRead: true },
+      { id: 'seed-ksp005-m3', sender: 'user', text: 'Sudah saya hapus, terima kasih!', createdAt: ago({ hours: 21 }), isRead: true },
       { id: 'seed-ksp005-m4', sender: 'admin', text: 'Siap, tiket kami tutup ya. Kalau ada kendala lain silakan buka tiket baru.', createdAt: ago({ hours: 20 }), isRead: true },
     ],
   },
   {
-    ticketNo: 'KSP-SEED-006', userEmail: 'arima.kousei@kosply.test', category: 'AKUN', status: 'CLOSED',
-    subject: 'Lupa password', description: 'Kode OTP tidak pernah masuk ke email kampus.',
+    ticketNo: 'KSP-SEED-006', userEmail: 'arif.kurniawan@kosply.test', category: 'AKUN', status: 'CLOSED',
+    subject: 'Lupa password', description: 'Kode reset password tidak pernah masuk ke email saya.',
     createdAt: ago({ days: 9 }), updatedAt: ago({ days: 8, hours: 22 }), lastMessageAt: ago({ days: 8, hours: 22 }),
     messages: [
       { id: 'seed-ksp006-m1', sender: 'user', text: 'OTP reset password tidak masuk ke email saya.', createdAt: ago({ days: 9 }) },
-      { id: 'seed-ksp006-m2', sender: 'admin', text: 'Cek folder spam/portal email kampus, lalu minta ulang kode. Jika tetap kosong hubungi kami lagi.', createdAt: ago({ days: 8, hours: 23 }), isRead: true },
+      { id: 'seed-ksp006-m2', sender: 'admin', text: 'Cek folder spam, lalu minta ulang kode. Jika tetap kosong hubungi kami lagi.', createdAt: ago({ days: 8, hours: 23 }), isRead: true },
       { id: 'seed-ksp006-m3', sender: 'user', text: 'Ternyata masuk folder spam. Sudah bisa. Terima kasih.', createdAt: ago({ days: 8, hours: 22 }), isRead: true },
     ],
   },
@@ -176,7 +185,7 @@ const TICKETS = [
     ],
   },
   {
-    ticketNo: 'KSP-SEED-008', userEmail: 'manhattan.cafe@kosply.test', category: 'LAINNYA', status: 'CLOSED',
+    ticketNo: 'KSP-SEED-008', userEmail: 'maya.kartika@kosply.test', category: 'LAINNYA', status: 'CLOSED',
     subject: 'Saran: filter pencarian berdasarkan lokasi kampus', description: 'Sulit cari barang di kampus sendiri, pengin filter radius.',
     createdAt: ago({ days: 14 }), updatedAt: ago({ days: 13 }), lastMessageAt: ago({ days: 13 }),
     messages: [
@@ -203,12 +212,12 @@ const MODELS = [
  * @dev the generator walks deterministically.
  */
 const TOOL_PLAN = [
-  { tool: 'search_products', count: 46, failEvery: 15, latency: [220, 640] },
-  { tool: 'compare_items', count: 27, failEvery: 13, latency: [380, 900] },
-  { tool: 'get_product_detail', count: 19, failEvery: 0, latency: [120, 300] },
-  { tool: 'add_to_cart', count: 14, failEvery: 14, latency: [260, 520] },
+  { tool: 'search_catalog', count: 46, failEvery: 15, latency: [220, 640] },
+  { tool: 'get_product_detail', count: 27, failEvery: 0, latency: [120, 300] },
+  { tool: 'go_to_screen', count: 16, failEvery: 0, latency: [40, 120] },
+  { tool: 'fill_product_form', count: 12, failEvery: 12, latency: [900, 2400] },
+  { tool: 'request_seller_contact', count: 10, failEvery: 5, latency: [300, 700] },
   { tool: 'send_chat_message', count: 9, failEvery: 9, latency: [300, 640] },
-  { tool: 'request_seller_contact', count: 5, failEvery: 5, latency: [500, 1200] },
 ];
 
 /**
@@ -269,6 +278,13 @@ const buildToolInvocations = (userIds) => {
 const seedDashboard = async (db, context) => {
   /** @type {Record<string, string>} email → user id */
   const userIds = {};
+  // Older seeds used character names; move those rows so ids, products and
+  // reports stay attached instead of a second account appearing.
+  for (const [oldEmail, email, username] of RENAMED_USERS) {
+    const old = await db.selectOne('users', { where: { email: oldEmail }, columns: ['id'] });
+    const taken = await db.selectOne('users', { where: { email }, columns: ['id'] });
+    if (old && !taken) await db.updateMany('users', { email, username }, { where: { id: old.id } });
+  }
 
   for (const user of USERS) {
     const record = await db.upsert('users', {
@@ -281,10 +297,12 @@ const seedDashboard = async (db, context) => {
         role: user.role,
         bio: user.bio ?? null,
         isActive: user.isActive ?? true,
-      }, { where: { email: user.email }, update: { name: user.name, role: user.role, isActive: user.isActive ?? true, bio: user.bio ?? null } });
+      }, { where: { email: user.email }, update: { name: user.name, universitas: user.universitas, programStudi: user.programStudi, role: user.role, isActive: user.isActive ?? true, bio: user.bio ?? null } });
     userIds[user.email] = record.id;
   }
 
+  // Real photos for these listings, copied into /uploads as seed-<slug>.jpg.
+  installPhotos(['laptop-thinkpad-t440', 'buku-kalkulus', 'kipas-angin-meja', 'rice-cooker-mini', 'sepeda-lipat', 'iphone-xr', 'jas-lab']);
   for (const product of PRODUCTS) {
     const { id, sellerEmail, ...fields } = product;
     const data = { ...fields, sellerId: userIds[sellerEmail] };
@@ -296,6 +314,7 @@ const seedDashboard = async (db, context) => {
     const userId = userIds[userEmail];
     const data = {
       ...fields,
+      ktmImageUrl: ktmUrl(userEmail.split('@')[0], fields),
       userId,
       reviewedAt: reviewedAt ?? null,
       reviewedBy: reviewedAt ? context.adminUserId : null,
@@ -307,6 +326,7 @@ const seedDashboard = async (db, context) => {
     const { reporterEmail, reportedUserEmail, createdAt, updatedAt, ...fields } = report;
     const data = {
       ...fields,
+      evidenceUrls: localEvidence(fields.evidenceUrls, fields.description),
       reporterId: userIds[reporterEmail],
       reportedUserId: reportedUserEmail ? userIds[reportedUserEmail] : null,
       reviewedBy: fields.reviewedAt ? context.adminUserId : null,

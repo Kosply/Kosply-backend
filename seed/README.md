@@ -42,7 +42,22 @@ timestamps are refreshed, so the queues stay recent instead of aging out.
 | reports | 10 — 4 PENDING, 2 IN_REVIEW, 3 RESOLVED, 1 REJECTED (all four actions) | `/fraud-reports`, dashboard queue |
 | support tickets | 8 tickets (4 ACTIVE, 4 CLOSED) + 22 messages incl. internal notes | `/contact-support`, `/contact-support/[id]` |
 | AI models | 6 registry rows, one disabled | `/ai-model`, dashboard KPI |
+| `catalog.js` (`./seed.sh catalog`) | 32 listings around Malang's campuses, each with a real photo | app home feed, `/products` |
 | tool invocations | 120 rows — 6 tools × 6 models, SUCCESS/FAILED/TIMEOUT mix, latency bands, evening-weighted hours | tools benchmark (`GET /api/tools/stats`) |
+
+**Catalog photos.** `seed/assets/products/<slug>.jpg` are Creative Commons
+photos from Openverse; creator and licence per file are in
+`seed/assets/products/CREDITS.json`. Re-pick with
+`node scripts/seed/fetch-product-photos.js --only=<slug>`. The seed copies
+them into the upload directory as `seed-<slug>.jpg` and links them under
+`PUBLIC_BASE_URL` (default `http://127.0.0.1:3500`, which a phone reaches
+through `adb reverse tcp:3500 tcp:3500`). Every seeded product, including the
+older `dashboard.js` and dev fixtures, is located in Malang.
+
+**Seller pictures.** The 8 catalog sellers (Malang students) and the older
+sellers get a profile picture from `seed/assets/avatars/<username>.png`:
+DiceBear "Notionists" illustrations (CC0), deliberately not photos of real
+people. They are served as `/uploads/seed-avatar-<username>.png`.
 
 Deliberately **not** seeded: chat conversations/messages, notifications,
 analytics events and AI conversations — they have no dashboard surface yet.
