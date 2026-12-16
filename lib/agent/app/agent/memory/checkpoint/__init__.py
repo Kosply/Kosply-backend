@@ -1,4 +1,7 @@
-"""Checkpointer package: MySQL/MariaDB persistence with in-memory fallback."""
+"""
+@title Checkpointer package
+@notice MySQL/MariaDB graph persistence with an in-memory fallback.
+"""
 
 from .checkpointer import CloseSaver, create_saver, describe_saver
 

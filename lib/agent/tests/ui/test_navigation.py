@@ -1,4 +1,7 @@
-"""Navigation derived from catalog and message tools, without a model."""
+"""
+@title Turn navigation tests
+@notice Navigation derived from catalog and message tools, without a model.
+"""
 
 import unittest
 
@@ -9,13 +12,20 @@ from app.api.shared import _extract_callbacks
 
 
 def _search(*items):
+    """
+    @notice A search_catalog-shaped tool result.
+    @param items Product dicts (`id`, `price`).
+    @return `str({"status": "ok", "items": [...]})`: a Python repr, like the
+      real tool's output.
+    """
     return str({"status": "ok", "items": list(items)})
 
 
 class TurnNavigationTest(unittest.TestCase):
-    """A search opens the chosen product. A draft opens the chat first."""
+    """@notice A search opens the chosen product. A draft opens the chat first."""
 
     def test_cheapest_search_opens_that_product(self):
+        """@notice A search alone opens its cheapest product."""
         nav = TurnNavigation()
         nav.note_message(
             "search_catalog",
@@ -30,12 +40,14 @@ class TurnNavigationTest(unittest.TestCase):
         )
 
     def test_detail_replaces_the_search_pick(self):
+        """@notice A later product detail replaces the search pick."""
         nav = TurnNavigation()
         nav.note_message("search_catalog", _search({"id": "cheap", "price": 10}))
         nav.note_message("get_product_detail", str({"item": {"id": "chosen", "price": 80}}))
         self.assertEqual(nav.callbacks()[0]["args"]["productId"], "chosen")
 
     def test_message_draft_opens_chat_before_it_is_sent(self):
+        """@notice A pending contact request opens that product's chat first."""
         nav = TurnNavigation()
         nav.note_message("search_catalog", _search({"id": "p1", "price": 10}))
         pending = [
@@ -52,6 +64,7 @@ class TurnNavigationTest(unittest.TestCase):
         self.assertEqual(moves, [{"callback": "open_chat", "args": {"productId": "p1"}}])
 
     def test_existing_room_opens_by_conversation_id(self):
+        """@notice A pending send to an existing room opens it by conversation id."""
         nav = TurnNavigation()
         moves = nav.callbacks(
             [
@@ -71,6 +84,7 @@ class TurnNavigationTest(unittest.TestCase):
         )
 
     def test_named_screen_wins_over_a_searched_product(self):
+        """@notice A go_to_screen target wins over a searched product."""
         nav = TurnNavigation()
         nav.note_message("search_catalog", _search({"id": "cheap", "price": 1}))
         nav.note_message(
@@ -83,11 +97,13 @@ class TurnNavigationTest(unittest.TestCase):
         )
 
     def test_unknown_screen_does_not_move(self):
+        """@notice An unknown screen produces no navigation."""
         nav = TurnNavigation()
         nav.note_message("go_to_screen", '{"status": "unknown", "screen": "moon"}')
         self.assertEqual(nav.callbacks(), [])
 
     def test_message_draft_wins_over_a_named_screen(self):
+        """@notice A pending message draft wins over a named screen."""
         nav = TurnNavigation()
         nav.note_message("go_to_screen", '{"status": "ok", "screen": "inbox"}')
         moves = nav.callbacks(
@@ -108,6 +124,7 @@ class TurnNavigationTest(unittest.TestCase):
         )
 
     def test_extract_callbacks_opens_the_searched_product(self):
+        """@notice `_extract_callbacks` turns a search result into open_product."""
         result = {
             "messages": [
                 ToolMessage(

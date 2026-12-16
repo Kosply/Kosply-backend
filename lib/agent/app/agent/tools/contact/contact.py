@@ -1,5 +1,10 @@
-"""Sensitive tools: they only run after the user approves them
-(see `human_approval` in `graph.py` + POST /ai/chat/resume)."""
+"""
+@title Seller contact tool
+@notice Sensitive tool: opens the product chat and messages the seller as the
+@notice buyer.
+@dev It only runs after the user approves it (see `human_approval` in
+@dev `graph.py` + POST /ai/chat/resume).
+"""
 
 from typing import Annotated
 
@@ -11,6 +16,17 @@ from app.core.http import server_post
 from app.core.errors import ToolError
 
 
+# @notice Opens the product chat and sends `message` as the buyer.
+# @dev The docstring below is the tool description the model reads: change it
+# @dev as prompt text, not as code documentation.
+# @dev Listed in `SENSITIVE_TOOLS`, so the graph pauses for approval first.
+# @dev The buyer id comes from the graph state (`InjectedState`), never from the
+# @dev model, so the model cannot write as another user.
+# @param product_id Listing the buyer is asking about.
+# @param message Chat text to send to the seller.
+# @param state Injected graph state; supplies `user_id` as the buyer id.
+# @return `str()` of the server's JSON response.
+# @throws ToolError When the server call fails or answers with an error status.
 @tool
 def request_seller_contact(
     product_id: str,

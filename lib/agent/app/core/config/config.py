@@ -1,7 +1,10 @@
-"""Runtime configuration loaded from the environment.
-
-Resolution order: real env vars > `.env` file > hardcoded defaults.
-Mirrors `lib/server/config/env.js` (strict PORT parsing).
+"""
+@title Runtime configuration
+@notice Settings loaded once from the environment, at import time.
+@dev Resolution order: real env vars > `.env` file > hardcoded defaults.
+@dev Mirrors `lib/server/config/env.js` (strict PORT parsing).
+@dev Numeric knobs must be positive: zero, negative or unparsable values fall
+@dev back to the default.
 """
 
 import os
@@ -9,7 +12,12 @@ from dataclasses import dataclass
 
 
 def _parse_port(raw: str | None, fallback: int) -> int:
-    """Parse PORT strictly: only plain integers 1-65535 are accepted."""
+    """
+    @notice Parse PORT strictly: only plain integers 1-65535 are accepted.
+    @param raw Raw env value; None when unset.
+    @param fallback Port used when `raw` is missing or invalid.
+    @return The port.
+    """
     if raw is None or str(raw).strip() == "":
         return fallback
     text = str(raw).strip()
@@ -22,7 +30,14 @@ def _parse_port(raw: str | None, fallback: int) -> int:
 
 
 def _load_dotenv(path: str = ".env") -> None:
-    """Minimal `.env` loader (no dependency): `KEY=value`, skips blanks/comments."""
+    """
+    @notice Minimal `.env` loader (no dependency): `KEY=value`, skips
+    @notice blanks/comments.
+    @dev Surrounding quotes are stripped from values. A variable the real
+    @dev environment already sets wins (`os.environ.setdefault`). The path is
+    @dev relative to the working directory; a missing file is ignored.
+    @param path File to read.
+    """
     if not os.path.isfile(path):
         return
     with open(path, encoding="utf-8") as f:
@@ -40,29 +55,58 @@ _load_dotenv()
 
 @dataclass(frozen=True)
 class Settings:
-    """Validated runtime settings."""
+    """
+    @notice Validated runtime settings (immutable).
+    @dev Built by `load_settings`, which holds each field's default.
+    """
 
+    # @dev PORT: HTTP port when the app runs as `__main__`.
     port: int
+    # @dev DATABASE_URL: MySQL URL for the checkpointer, the history tables and
+    # @dev the ownership pool. None means the in-memory checkpointer.
     database_url: str | None
+    # @dev KOSPLY_SERVER_URL: Express server base URL the tools call.
     kosply_server_url: str
+    # @dev AI_MODEL: `provider:model` id handed to the graph.
     ai_model: str
+    # @dev AI_RATE_LIMIT_PER_MIN: requests per minute per user/IP on `/ai/*`.
     rate_limit_per_min: int
+    # @dev AI_MAX_BODY_BYTES: request body cap; larger bodies get 413.
     max_body_bytes: int
+    # @dev AI_MAX_INFLIGHT: concurrent model runs and SSE streams.
     max_inflight: int
+    # @dev AI_MAX_WAITERS: concurrent `/ai/wait` calls.
     max_waiters: int
+    # @dev AI_MODEL_TIMEOUT_S: run budget of one JSON turn or resume.
     model_timeout_s: float
+    # @dev AI_QUEUE_TIMEOUT_S: wait for an in-flight slot before 503.
     queue_timeout_s: float
+    # @dev INTERNAL_API_KEY: shared secret with the server, checked inbound and
+    # @dev sent outbound. Empty refuses every request.
     internal_api_key: str
+    # @dev AI_STREAM_TIMEOUT_S: longest wait for the next SSE event.
     stream_timeout_s: float
+    # @dev AI_RECURSION_LIMIT: LangGraph step bound per run.
     recursion_limit: int
+    # @dev AI_COMPACTION_MAX_MESSAGES: history length past which it is compacted.
     compaction_max_messages: int
+    # @dev AI_COMPACTION_THRESHOLD_PCT: share of the context window (in %) past
+    # @dev which history is compacted.
     compaction_threshold_pct: float
+    # @dev AI_CONTEXT_WINDOW_TOTAL: context window in tokens. 0 means resolve
+    # @dev it from the provider (or a fallback) at boot.
     compaction_context_total: int
+    # @dev AI_COMPACTION_KEEP_RECENT: newest messages kept verbatim on compaction.
     compaction_keep_recent: int
 
 
 def _parse_int(raw: str | None, fallback: int) -> int:
-    """Parse a positive int env, else the fallback."""
+    """
+    @notice Parse a positive int env, else the fallback.
+    @param raw Raw env value.
+    @param fallback Value used when `raw` is missing, unparsable or not > 0.
+    @return The parsed value or `fallback`.
+    """
     try:
         value = int(str(raw).strip())
     except (TypeError, ValueError, AttributeError):
@@ -71,7 +115,12 @@ def _parse_int(raw: str | None, fallback: int) -> int:
 
 
 def _parse_float(raw: str | None, fallback: float) -> float:
-    """Parse a positive float env, else the fallback."""
+    """
+    @notice Parse a positive float env, else the fallback.
+    @param raw Raw env value.
+    @param fallback Value used when `raw` is missing, unparsable or not > 0.
+    @return The parsed value or `fallback`.
+    """
     try:
         value = float(str(raw).strip())
     except (TypeError, ValueError, AttributeError):
@@ -80,7 +129,12 @@ def _parse_float(raw: str | None, fallback: float) -> float:
 
 
 def load_settings() -> Settings:
-    """Build settings from the environment."""
+    """
+    @notice Build settings from the environment.
+    @dev Called once at import to create `settings`. Each default sits next to
+    @dev its env var below.
+    @return A frozen `Settings`.
+    """
     return Settings(
         port=_parse_port(os.getenv("PORT"), 8000),
         database_url=os.getenv("DATABASE_URL") or None,
@@ -107,4 +161,5 @@ def load_settings() -> Settings:
     )
 
 
+# @notice Process-wide settings, read once at import.
 settings = load_settings()

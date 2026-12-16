@@ -1,4 +1,7 @@
-"""Direct calls to the card assembler the listing turn uses."""
+"""
+@title Listing card assembler tests
+@notice Direct calls to the card assembler the listing turn uses.
+"""
 
 import json
 import unittest
@@ -14,6 +17,12 @@ from app.agent.listing.card import (
 
 
 def _model(**overrides) -> str:
+    """
+    @notice The JSON reply a model gives for a listing photo turn.
+    @dev It also carries a price and a stock, which the card must not take.
+    @param overrides Fields to replace in the default reply.
+    @return The reply as a JSON string.
+    """
     data = {
         "title": "Lampu belajar LED lipat",
         "description": "Lampu LED tiga sisi, nyala, kaki lipat masih kencang.",
@@ -26,9 +35,13 @@ def _model(**overrides) -> str:
 
 
 class ListingCardTest(unittest.TestCase):
-    """Field contract: AI text, user price and stock, 8-photo cap."""
+    """@notice Field contract: AI text, user price and stock, 8-photo cap."""
 
     def test_model_fills_text_and_does_not_set_price_or_stock(self):
+        """
+        @notice The model fills title, description and a free-text category;
+        @notice price and stock stay None.
+        """
         photos = [
             "https://cdn.kosply.test/uploads/depan.jpg",
             "https://cdn.kosply.test/uploads/samping.jpg",
@@ -51,6 +64,7 @@ class ListingCardTest(unittest.TestCase):
         )
 
     def test_user_price_and_stock_keep_the_ai_text(self):
+        """@notice The user's price and stock land on the card; the AI text stays."""
         photos = [
             "https://cdn.kosply.test/uploads/depan.jpg",
             "https://cdn.kosply.test/uploads/samping.jpg",
@@ -71,6 +85,7 @@ class ListingCardTest(unittest.TestCase):
         self.assertEqual(done["stock"], 2)
 
     def test_eight_photos_fit_and_the_ninth_is_not_stored(self):
+        """@notice Eight photos are kept; a ninth is dropped."""
         eight = [f"https://cdn.kosply.test/side/{i}.jpg" for i in range(MAX_IMAGES)]
         nine = eight + ["https://cdn.kosply.test/side/ninth.jpg"]
         card8 = assemble_listing_card(eight, _model())
@@ -81,6 +96,7 @@ class ListingCardTest(unittest.TestCase):
         self.assertNotIn("https://cdn.kosply.test/side/ninth.jpg", card9["imageUrls"])
 
     def test_text_is_clipped_to_the_product_write_limits(self):
+        """@notice Over-long text is clipped to the product write limits."""
         card = assemble_listing_card(
             ["https://cdn.kosply.test/side/0.jpg"],
             _model(
@@ -96,6 +112,7 @@ class ListingCardTest(unittest.TestCase):
         self.assertIsNone(card["stock"])
 
     def test_user_price_rejects_bool_and_float(self):
+        """@notice A bool price or a float stock raises ListingCardError."""
         photos = ["https://cdn.kosply.test/side/0.jpg"]
         text = _model()
         with self.assertRaises(ListingCardError):

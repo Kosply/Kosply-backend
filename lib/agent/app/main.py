@@ -1,4 +1,10 @@
-"""Kosply AI agent entrypoint: FastAPI app + lifespan (memory setup, graph compile)."""
+"""
+@title Kosply AI agent entrypoint
+@notice Builds the FastAPI app: lifespan (memory setup, graph compile),
+@notice exception handlers, middleware and routes.
+@dev Run as `__main__` it serves `app.main:app` with uvicorn on
+@dev `0.0.0.0:PORT`.
+"""
 
 from contextlib import asynccontextmanager
 
@@ -17,7 +23,19 @@ from app.core.limits import RateLimiter, BodyCapMiddleware, rate_limit_middlewar
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Boot: setup checkpointer tables, compile the graph once, share via app.state."""
+    """
+    @notice Boot and shutdown of the service.
+    @dev Boot: set up the checkpointer tables, resolve the model's context
+    @dev window, compile the graph once and share it via `app.state.graph`.
+    @dev It also opens the ownership pool (`app.state.db`; None when
+    @dev `DATABASE_URL` is unset or the pool cannot connect) and the two
+    @dev capacity semaphores (`app.state.inflight`, `app.state.waiters`).
+    @dev Shutdown: close the pool, then the checkpointer.
+    @param app The app whose `state` receives the shared objects.
+    @return Async context manager; the app serves requests while it is open.
+    @throws MemoryError When the MySQL checkpointer cannot set up its tables
+      (from `create_saver`); the service then does not start.
+    """
     import asyncio
 
     saver, close_saver = await create_saver()
@@ -107,8 +125,12 @@ async def lifespan(app: FastAPI):
         await close_saver(None, None, None)
 
 
-# Docs/OpenAPI were served unauthenticated on a public port, handing an attacker
-# a complete map of the API for free. Disabled unless explicitly enabled.
+# @notice The ASGI app uvicorn serves.
+# @dev Docs/OpenAPI were served unauthenticated on a public port, handing an
+# @dev attacker a complete map of the API for free, so they are off.
+# @dev `AI_ENABLE_DOCS=1` was meant to turn them back on, but both branches of
+# @dev the `docs_url` / `openapi_url` conditionals yield None, so the docs stay
+# @dev disabled either way.
 app = FastAPI(
     title="kosply-agent",
     version="0.1.0",
@@ -133,7 +155,11 @@ app.include_router(router)
 
 @app.get("/")
 async def root() -> dict:
-    """Root info for load-balancer checks."""
+    """
+    @notice Root info for load-balancer checks.
+    @dev Open like `/health`: no internal key, no graph or database access.
+    @return `{"name": "kosply-agent", "status": "ok"}`.
+    """
     return {"name": "kosply-agent", "status": "ok"}
 
 

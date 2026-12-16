@@ -1,4 +1,7 @@
-"""Error hierarchy package: one place for agent failures + HTTP mapping."""
+"""
+@title Error hierarchy package
+@notice One place for agent failures and their HTTP mapping.
+"""
 
 from .errors import (
     AgentError,

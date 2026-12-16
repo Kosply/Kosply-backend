@@ -1,4 +1,7 @@
-"""UI route tests: callbacks ride the turn response + SSE stream."""
+"""
+@title UI route tests
+@notice Callbacks ride the turn response + SSE stream.
+"""
 
 from httpx import ASGITransport, AsyncClient
 
@@ -8,10 +11,13 @@ from tests.base_test import BaseAgentTest, StatefulFakeChatModel, canned_answer,
 
 
 class UiRouteTest(BaseAgentTest):
-    """Chat responses carry callbacks; streams emit callback events."""
+    """@notice Chat responses carry callbacks; streams emit callback events."""
 
     async def test_chat_response_carries_callbacks(self):
-        """Approved-safe callback lands in ChatResponse.callbacks for Flutter."""
+        """
+        @notice Approved-safe callback lands in ChatResponse.callbacks for
+        @notice Flutter.
+        """
         self.mount_fake([
             canned_tool_call("perform_callback",
                              {"callback": "open_product", "params": {"productId": "p1"}}),
@@ -34,7 +40,7 @@ class UiRouteTest(BaseAgentTest):
         )
 
     async def test_stream_emits_callback_event(self):
-        """SSE stream yields a callback event Flutter executes live."""
+        """@notice SSE stream yields a callback event Flutter executes live."""
         self.reset_sse()
         self.mount_fake([
             canned_tool_call("perform_callback",

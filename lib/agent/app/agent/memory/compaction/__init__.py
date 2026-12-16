@@ -1,4 +1,7 @@
-"""Compaction package: token counting + history summarization."""
+"""
+@title Compaction package
+@notice Token counting plus history summarization.
+"""
 
 from .compaction import (
     SUMMARIZE_PROMPT,

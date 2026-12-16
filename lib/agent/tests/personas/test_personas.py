@@ -1,4 +1,7 @@
-"""Persona tests: the agent reads the user role and switches personality."""
+"""
+@title Persona tests
+@notice The agent reads the user role and switches personality.
+"""
 
 from httpx import ASGITransport, AsyncClient
 from langgraph.checkpoint.memory import InMemorySaver
@@ -17,47 +20,47 @@ from tests.base_test import BaseAgentTest, StatefulFakeChatModel, canned_answer
 
 
 class PersonaMappingTest(BaseAgentTest):
-    """Role strings map to the right persona block."""
+    """@notice Role strings map to the right persona block."""
 
     def test_seller_persona(self):
-        """SELLER (any case) yields the seller mode block."""
+        """@notice SELLER (any case) yields the seller mode block."""
         self.assertIn("[MODE: SELLER]", persona_for("seller"))
 
     def test_buyer_persona(self):
-        """BUYER yields the buyer mode block."""
+        """@notice BUYER yields the buyer mode block."""
         self.assertIn("[MODE: BUYER]", persona_for("BUYER"))
 
     def test_unknown_is_neutral(self):
-        """Missing/unknown roles fall back to neutral (never crash)."""
+        """@notice Missing/unknown roles fall back to neutral (never crash)."""
         for role in (None, "", "UNKNOWN", "ADMIN"):
             self.assertIn("[MODE: GENERAL]", persona_for(role))
 
     def test_prompt_combines_scope_and_persona(self):
-        """Built prompt keeps the Kosply scope plus the persona."""
+        """@notice Built prompt keeps the Kosply scope plus the persona."""
         prompt = build_system_prompt(SYSTEM_PROMPT, "SELLER")
         self.assertIn("Kosply", prompt)
         self.assertIn("[MODE: SELLER]", prompt)
 
 
 class PersonaWiringTest(BaseAgentTest):
-    """The model receives the persona matching the caller role."""
+    """@notice The model receives the persona matching the caller role."""
 
     async def test_seller_mode_reaches_model(self):
-        """user_role=SELLER puts the seller block first in the LLM input."""
+        """@notice user_role=SELLER puts the seller block first in the LLM input."""
         fake = StatefulFakeChatModel(responses=[canned_answer("ok")])
         graph = build_graph(InMemorySaver(), llm=fake)
         await self.loop(graph, [("send", "halo")], role="SELLER")
         self.assertIn("[MODE: SELLER]", fake.seen_inputs[0][0].content)
 
     async def test_buyer_mode_reaches_model(self):
-        """user_role=BUYER puts the buyer block first in the LLM input."""
+        """@notice user_role=BUYER puts the buyer block first in the LLM input."""
         fake = StatefulFakeChatModel(responses=[canned_answer("ok")])
         graph = build_graph(InMemorySaver(), llm=fake)
         await self.loop(graph, [("send", "halo")], role="BUYER")
         self.assertIn("[MODE: BUYER]", fake.seen_inputs[0][0].content)
 
     async def test_role_persists_for_resume(self):
-        """Persona survives across turns on one thread (no re-send needed)."""
+        """@notice Persona survives across turns on one thread (no re-send needed)."""
         fake = StatefulFakeChatModel(
             responses=[canned_answer("satu"), canned_answer("dua")]
         )
@@ -67,23 +70,23 @@ class PersonaWiringTest(BaseAgentTest):
             self.assertIn("[MODE: SELLER]", seen[0].content)
 
     def test_role_tool_registered_plain(self):
-        """get_user_role is a plain (non-sensitive) registered tool."""
+        """@notice get_user_role is a plain (non-sensitive) registered tool."""
         from app.agent.tools import SENSITIVE_TOOLS
 
         self.assertIn(get_user_role, TOOLS)
         self.assertNotIn("get_user_role", SENSITIVE_TOOLS)
 
     def test_ensure_keeps_role_param(self):
-        """Helper stays backward compatible without a role."""
+        """@notice Helper stays backward compatible without a role."""
         [first] = ensure_system_prompt([])
         self.assertIn("[MODE: GENERAL]", first.content)
 
 
 class PersonaRouteTest(BaseAgentTest):
-    """HTTP role field flows end to end."""
+    """@notice HTTP role field flows end to end."""
 
     async def test_chat_with_role(self):
-        """POST /ai/chat accepts role and answers normally."""
+        """@notice POST /ai/chat accepts role and answers normally."""
         self.mount_fake([canned_answer("siap bantu jualan")])
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test",

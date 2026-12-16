@@ -1,4 +1,7 @@
-"""Thinking-stream tests: reasoning chunks ride a separate SSE event."""
+"""
+@title Thinking-stream tests
+@notice Reasoning chunks ride a separate SSE event.
+"""
 
 from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessageChunk, SystemMessage, ToolMessage
@@ -11,14 +14,14 @@ from langchain_core.messages import AIMessage
 
 
 class SplitThinkingTest(BaseAgentTest):
-    """Unit: provider shapes split into (thinking, answer)."""
+    """@notice Unit: provider shapes split into (thinking, answer)."""
 
     def test_plain_text(self):
-        """Plain text yields no thinking, all answer."""
+        """@notice Plain text yields no thinking, all answer."""
         self.assertEqual(split_thinking(AIMessageChunk(content="halo")), ("", "halo"))
 
     def test_reasoning_kwarg(self):
-        """OpenAI-compatible reasoning_content becomes thinking."""
+        """@notice OpenAI-compatible reasoning_content becomes thinking."""
         chunk = AIMessageChunk(
             content="jawab", additional_kwargs={"reasoning_content": "mikir"}
         )
@@ -27,7 +30,7 @@ class SplitThinkingTest(BaseAgentTest):
         self.assertEqual(answer, "jawab")
 
     def test_content_blocks(self):
-        """Thinking/text content blocks split (non_standard unwrapped)."""
+        """@notice Thinking/text content blocks split (non_standard unwrapped)."""
         chunk = AIMessageChunk(
             content=[
                 {"type": "thinking", "thinking": "mikir"},
@@ -37,7 +40,10 @@ class SplitThinkingTest(BaseAgentTest):
         self.assertEqual(split_thinking(chunk), ("mikir", "jawab"))
 
     def test_tool_and_system_messages_are_not_replies(self):
-        """Callback payloads and the system prompt stay out of the conversation."""
+        """
+        @notice Callback payloads and the system prompt stay out of the
+        @notice conversation.
+        """
         tool = ToolMessage(
             content='{"callback": "apply_filter", "args": {"q": "kipas"}}',
             tool_call_id="call-1",
@@ -49,10 +55,10 @@ class SplitThinkingTest(BaseAgentTest):
 
 
 class ThinkingStreamTest(BaseAgentTest):
-    """Integration: thinking arrives as its own SSE event, answer as token."""
+    """@notice Integration: thinking arrives as its own SSE event, answer as token."""
 
     async def test_stream_emits_thinking_then_token(self):
-        """End to end: thinking SSE event precedes the answer token."""
+        """@notice End to end: thinking SSE event precedes the answer token."""
         self.reset_sse()
         fake = StatefulFakeChatModel(
             responses=[

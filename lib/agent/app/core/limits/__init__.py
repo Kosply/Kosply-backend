@@ -1,4 +1,7 @@
-"""Capacity-guard package: rate limits, body caps, bounded runs."""
+"""
+@title Capacity-guard package
+@notice Rate limits, body caps and bounded model runs.
+"""
 
 from .caps import BodyCapMiddleware, body_cap_middleware, run_guarded, stream_guarded
 from .ratelimit import RateLimiter, rate_limit_middleware

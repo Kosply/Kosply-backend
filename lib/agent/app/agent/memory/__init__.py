@@ -1,4 +1,9 @@
-"""Persistence-memory package: checkpointer, history mirror, compaction."""
+"""
+@title Persistence-memory package
+@notice Checkpointer, shared-table history mirror, and context compaction.
+@dev The checkpointer holds the runnable graph state; the history mirror holds
+@dev the app-level transcript the server and Flutter read.
+"""
 
 from .checkpoint import CloseSaver, create_saver, describe_saver
 from .compaction import (

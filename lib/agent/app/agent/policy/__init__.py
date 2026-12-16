@@ -1,4 +1,9 @@
-"""Policy layer: scope rules + role personas for the Kosply AI."""
+"""
+@title Policy layer
+@notice Scope rules plus role personas for the Kosply AI.
+@dev `scope` decides what may reach the model and the system prompt it gets;
+@dev `personas` appends the role-specific mode to that prompt.
+"""
 
 from .personas import BUYER_PERSONA, NEUTRAL_PERSONA, SELLER_PERSONA, build_system_prompt, persona_for
 from .scope import (
